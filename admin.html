@@ -443,6 +443,8 @@
       ...(reminders.addressCheck || []).map(r => ({ ...r, why: r.pickupDate === shiftDate(today, 2) ? 'Pickup and address check' : 'Confirm address' })),
       ...(reminders.followup || []).map(r => ({ ...r, why: 'Invoice follow-up' })),
       ...reminders.review.map(r => ({ ...r, why: 'Ask for a review' })),
+      ...(reminders.lostNotice || []).map(r => ({ ...r, why: 'Lost totes pay link' })),
+      ...(reminders.lostReminder || []).map(r => ({ ...r, why: 'Lost totes reminder' })),
     ].map(r => ({ ...r, why: r.why + (r.overdue ? ' · overdue' : '') }));
     // One text per person: reminders for the same phone go out together
     const texts = combineTexts(allTexts).map(t => ({ ...t, why: t.parts.map(p => p.why).join(' + ') }));
@@ -786,7 +788,7 @@
     const expTotal = round2(spend.filter(x => inRange(x.date, range.start, range.end)).reduce((t, x) => t + Number(x.amount || 0), 0));
     let prevRevenue = null;
     if (range.prevStart) prevRevenue = round2(rev.filter(x => inRange(x.date, range.prevStart, range.prevEnd)).reduce((t, x) => t + x.amount, 0));
-    return { range, revenue, expTotal, net: round2(revenue - expTotal), count: revIn.length, prevRevenue, basis };
+    return { range, revenue, expTotal, net: round2(revenue - expTotal), count: revIn.filter(x => !x.lost).length, prevRevenue, basis };
   }
 
   function renderMoney() {

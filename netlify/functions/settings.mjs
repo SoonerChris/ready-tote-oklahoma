@@ -13,6 +13,11 @@
 //                 due (lib-payment-reminder.mjs). On unless off.
 //   weeklySummary - the Monday summary email (weekly-summary.mjs). On unless off.
 //
+// Lost totes (lost-totes.mjs), saved with the same "set" action:
+//   lostToteLink  - the Stripe payment link customers pay lost totes with
+//   lostToteFee   - replacement cost per tote, in dollars (sets the default total)
+//   lostDollyFee  - replacement cost per dolly, in dollars
+//
 // { action: "send-weekly" } emails the Monday summary right away (lib-weekly.mjs).
 // { action: "recipients" } -> { recipients: { morning, weekly, copies } }
 // { action: "set-recipients", kind, emails: [...] } saves one list (lib-recipients.mjs).
@@ -50,6 +55,18 @@ export default async (request) => {
   }
   if (body.action !== "set") return json({ error: "Unknown action" }, 400);
   for (const k of Object.keys(DEFAULTS)) if (typeof body[k] === "boolean") settings[k] = body[k];
+  if (body.lostToteLink !== undefined) {
+    const link = String(body.lostToteLink || "").trim();
+    if (link && !/^https:\/\/([a-z0-9-]+\.)?stripe\.com\/\S+$/i.test(link)) return json({ error: "That doesn't look like a Stripe payment link (https://buy.stripe.com/...)." }, 400);
+    settings.lostToteLink = link;
+  }
+  for (const k of ["lostToteFee", "lostDollyFee"]) {
+    if (body[k] === undefined) continue;
+    const raw = String(body[k] ?? "").replace(/[^0-9.]/g, "");
+    const n = raw === "" ? null : Math.round(Number(raw) * 100) / 100;
+    if (n !== null && (!Number.isFinite(n) || n < 0 || n > 10000)) return json({ error: "Fees must be a dollar amount." }, 400);
+    settings[k] = n;
+  }
   await getStore({ name: "meta", consistency: "strong" }).setJSON("settings", settings);
   return json({ settings });
 };

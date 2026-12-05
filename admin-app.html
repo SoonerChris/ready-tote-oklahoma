@@ -42,6 +42,10 @@
   [hidden]{display:none !important;}
   .kind .linkish{all:unset; cursor:pointer; display:inline-block; margin-top:4px; font-weight:600; color:var(--ink); text-decoration:underline; text-underline-offset:3px;}
   .kind .linkish:disabled{opacity:.6; cursor:wait;}
+  .lost-set label{display:block; font-size:14px; color:var(--steel); margin:10px 0 4px;}
+  .lost-set input{width:100%; box-sizing:border-box; margin:0;}
+  .lost-fees{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .lost-set button{margin-top:12px; width:auto;}
   .mail-list{padding:12px 0; border-top:1px solid var(--rule-soft);}
   .mail-list:first-of-type{border-top:none;}
   .mail-list > b{display:block; color:var(--ink);}
@@ -118,9 +122,24 @@
     <h2 id="autoTitle">Automation</h2>
     <label class="kind"><input type="checkbox" id="autoMileage"><div><b>Log trip miles when you mark Delivered or Picked up</b><span>The round trip from home to the stop and back goes on Finance's mileage log, tied to the rental. Undo takes it back. Customer pick-ups and extension handovers are skipped. Chained stops on one drive? Edit the miles on Finance.</span></div></label>
     <label class="kind"><input type="checkbox" id="autoInvoice"><div><b>Email the invoice when a customer confirms</b><span>For standard bookings only: a regular package for 2 weeks, no rush fee, no military or promo discount, a full address, and totes free on those dates. The customer gets a Pay now button right on the confirm page. Anything else waits on Requests as Ready to invoice, with the reason.</span></div></label>
-    <label class="kind"><input type="checkbox" id="autoPaymentEmail"><div><b>Email payment reminders when they come due</b><span>On the morning an unpaid invoice reaches its reminder day (5 days after invoicing, or 2 days after the follow-up text), the customer gets the reminder email with their pay link. The morning email and a phone alert tell you who got one. Older overdue invoices stay on Reminders for you to decide.</span></div></label>
+    <label class="kind"><input type="checkbox" id="autoPaymentEmail"><div><b>Email payment reminders when they come due</b><span>On the morning an unpaid invoice reaches its reminder day (5 days after invoicing, or 2 days after the follow-up text), the customer gets the reminder email with their pay link. Lost tote charges get theirs 5 days after the first email or text. The morning email and a phone alert tell you who got one. Older overdue invoices stay on Reminders for you to decide.</span></div></label>
     <label class="kind"><input type="checkbox" id="weeklySummary"><div><b>Monday summary email</b><span>Every Monday at 8 AM: last week's money collected and invoiced, new requests and how they found you, deliveries, pickups, trip miles and review asks, plus this week's stops and who still owes. Goes to the Monday summary list under Who gets emails. <button type="button" class="linkish" id="weeklyNow">Email it now</button></span></div></label>
     <p class="note" id="autoSay" hidden></p>
+  </section>
+  <section class="panel" aria-labelledby="lostTitle">
+    <h2 id="lostTitle">Lost totes</h2>
+    <p>Used when you record totes that didn't come back (All Rentals, a rental's <b>More</b>, then <b>Totes not returned</b>). The customer gets an email and a text with this pay link, a reminder 5 days later if it's still unpaid, and a receipt when they pay.</p>
+    <form id="lostForm" class="lost-set">
+      <label for="lostToteLink">Stripe payment link</label>
+      <input type="url" id="lostToteLink" placeholder="https://buy.stripe.com/..." autocomplete="off">
+      <div class="lost-fees">
+        <div><label for="lostToteFee">Per tote ($)</label><input type="text" inputmode="decimal" id="lostToteFee" placeholder="0.00"></div>
+        <div><label for="lostDollyFee">Per dolly ($)</label><input type="text" inputmode="decimal" id="lostDollyFee" placeholder="0.00"></div>
+      </div>
+      <button type="submit">Save</button>
+    </form>
+    <p class="note"><b>Tip:</b> in Stripe, turn on <b>Let customers adjust quantity</b> for this link so one link works for any number of totes. Payments on it are matched to the rental automatically and marked paid.</p>
+    <p class="note" id="lostSay" hidden></p>
   </section>
   <section class="panel" aria-labelledby="mailTitle">
     <h2 id="mailTitle">Who gets emails</h2>
@@ -334,6 +353,24 @@ async function settingsCall(body) {
   if (!r.ok) throw new Error("Couldn't save that. Try again.");
   return (await r.json()).settings || {};
 }
+settingsCall({ action: 'get' }).then(s => {
+  $('lostToteLink').value = s.lostToteLink || '';
+  $('lostToteFee').value = s.lostToteFee ?? '';
+  $('lostDollyFee').value = s.lostDollyFee ?? '';
+}).catch(() => {});
+// Lost totes: pay link and fees
+$('lostForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const say = $('lostSay');
+  try {
+    const r = await fetch('/.netlify/functions/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'set', lostToteLink: $('lostToteLink').value.trim(), lostToteFee: $('lostToteFee').value.trim(), lostDollyFee: $('lostDollyFee').value.trim() }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "Couldn't save that. Try again.");
+    say.textContent = 'Saved.';
+  } catch (err) { say.textContent = err.message; }
+  say.hidden = false;
+});
 settingsCall({ action: 'get' }).then(s => { $('autoInvoice').checked = s.autoInvoice !== false; $('autoMileage').checked = s.autoMileage !== false; $('autoPaymentEmail').checked = s.autoPaymentEmail !== false; $('weeklySummary').checked = s.weeklySummary !== false; }).catch(() => {});
 // Monday summary: send it now (to see what it looks like)
 $('weeklyNow').addEventListener('click', async (e) => {

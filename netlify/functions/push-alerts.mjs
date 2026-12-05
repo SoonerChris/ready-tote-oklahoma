@@ -36,7 +36,7 @@ const DIGEST_CATCHUP = [8 * 60 + 20, 20 * 60];   // 8:20 AM to 8 PM
 // Nudges: [from, until] in minutes since midnight. A run missed at 9:00
 // still nudges at 9:15; after "until" the day's nudge is skipped.
 const NUDGES = {
-  texts:   { window: [9 * 60, 12 * 60], kinds: ["delivery", "pickupTomorrow", "pickup", "addressCheck", "followup", "emailReminder"] },
+  texts:   { window: [9 * 60, 12 * 60], kinds: ["delivery", "pickupTomorrow", "pickup", "addressCheck", "followup", "emailReminder", "lostNotice", "lostReminder"] },
   reviews: { window: [18 * 60, 20 * 60], kinds: ["review"] },
 };
 

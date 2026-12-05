@@ -9,7 +9,7 @@
 
 import { getStore } from "@netlify/blobs";
 import { emailLayout, heading, pill, sectionLabel, detailsCard, button, escapeHtml, emailColors as C, SITE_URL } from "./lib-email.mjs";
-import { friendlyTime, dropoffAddressOf, pickupAddressOf, todayInOklahoma } from "./lib-reminders.mjs";
+import { friendlyTime, dropoffAddressOf, pickupAddressOf, todayInOklahoma, lostChargeOpen, lostChargeSummary } from "./lib-reminders.mjs";
 import { sendEmail } from "./lib-digest.mjs";
 import { getRecipients } from "./lib-recipients.mjs";
 
@@ -40,6 +40,10 @@ export function buildWeeklySummary({ rentals = [], requests = [], paidFlags = {}
   const owing = live.filter((r) => !r.backfilled && r.invoicedAt && !paidFlags[r.key])
     .sort((a, b) => (a.invoicedAt || "").localeCompare(b.invoicedAt || ""));
   const sum = (list) => list.reduce((t, r) => t + priceNum(r.price), 0);
+  // Lost tote charges (lost-totes.mjs): paid last week, and still open
+  const lostPaid = live.filter((r) => r.lostCharge && inLast(r.lostCharge.paidAt));
+  const lostOpen = live.filter((r) => lostChargeOpen(r.lostCharge));
+  const lostSum = (list, paid) => list.reduce((t, r) => t + (Number(paid ? r.lostCharge.paidAmount ?? r.lostCharge.amount : r.lostCharge.amount) || 0), 0);
 
   // Bookings
   const newReqs = requests.filter((q) => inLast(q.submittedAt));
@@ -93,6 +97,8 @@ export function buildWeeklySummary({ rentals = [], requests = [], paidFlags = {}
               ["Collected", `${money(sum(collected))} <span style="font-weight:400; color:${C.steel};">(${plural(collected.length, "payment")})</span>`],
               ["Invoiced", `${money(sum(invoiced))} <span style="font-weight:400; color:${C.steel};">(${plural(invoiced.length, "invoice")})</span>`],
               ["Still owed", `${money(sum(owing))} <span style="font-weight:400; color:${C.steel};">(${plural(owing.length, "invoice")}, all time)</span>`],
+              lostPaid.length ? ["Lost totes paid", `${money(lostSum(lostPaid, true))} <span style="font-weight:400; color:${C.steel};">(${plural(lostPaid.length, "charge")})</span>`] : null,
+              lostOpen.length ? ["Lost totes owed", `${money(lostSum(lostOpen))} <span style="font-weight:400; color:${C.steel};">(${escapeHtml(lostOpen.map((r) => `${r.name || "Customer"}, ${lostChargeSummary(r.lostCharge)}`).join("; "))})</span>`] : null,
             ] })}
             <div style="height:14px;"></div>
             ${detailsCard({ label: "Bookings", rows: [
@@ -114,7 +120,7 @@ export function buildWeeklySummary({ rentals = [], requests = [], paidFlags = {}
             ${button(`${SITE_URL}/admin.html`, "Open the dashboard")}`,
   });
   return { subject: `Your week: ${money(sum(collected))} collected, ${plural(stops.length, "stop")} ahead | Ready Tote Oklahoma`, html,
-    totals: { collected: sum(collected), invoiced: invoiced.length, owed: sum(owing), newRequests: newReqs.length, stops: stops.length, miles } };
+    totals: { lostPaid: lostSum(lostPaid, true), lostOwed: lostSum(lostOpen), collected: sum(collected), invoiced: invoiced.length, owed: sum(owing), newRequests: newReqs.length, stops: stops.length, miles } };
 }
 
 async function all(name) {

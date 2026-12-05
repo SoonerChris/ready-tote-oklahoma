@@ -69,10 +69,11 @@ export default async (request) => {
 
       case "delete": {
         if (!body.key) return new Response("Missing key", { status: 400 });
-        if (staffUser) {
-          const ev = await store.get(body.key, { type: "json" }).catch(() => null);
-          if (!ev || ev.by !== staffUser) return new Response("You can only delete changes you logged", { status: 403 });
-        }
+        const ev = await store.get(body.key, { type: "json" }).catch(() => null);
+        if (staffUser && (!ev || ev.by !== staffUser)) return new Response("You can only delete changes you logged", { status: 403 });
+        // Logged by a lost tote charge: change it on the rental instead (All
+        // Rentals, Lost totes), so the charge and the stock stay in step
+        if (ev && ev.lostCharge) return new Response("This came from a lost tote charge. Change it on the rental in All Rentals (Totes came back).", { status: 409 });
         await store.delete(body.key);
         return json({ ok: true });
       }

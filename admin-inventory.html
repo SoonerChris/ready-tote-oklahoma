@@ -227,6 +227,8 @@
       <button type="button" id="evAddBtn">Add stock change</button>
     </div>
 
+    <div id="lostSummary"></div>
+
     <h2>History</h2>
     <div id="evList"></div>
 
@@ -383,12 +385,33 @@
           <div class="ev-meta">${esc(fmtDay(e.date))}${e.date > TODAY ? ' (upcoming)' : ''}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · logged by ' + esc(e.by) : ''}</div>
         </div>
         <div class="ev-after num">${after[e.key]} ${dolly ? 'dollies' : 'totes'}<span>after</span></div>
-        <div class="ev-act">${!INVENTORY_ONLY || e.by === (adminSession() || {}).u ? `
+        <div class="ev-act">${e.lostCharge ? (INVENTORY_ONLY ? '<span style="font-size:13px; color:var(--steel);">Charged</span>' : `<a style="font-size:13px; color:var(--steel);" href="admin-rentals.html?q=${encodeURIComponent(e.rentalName || '')}" title="Charged on the rental. Change it there.">On rental</a>`)
+          : !INVENTORY_ONLY || e.by === (adminSession() || {}).u ? `
           <button type="button" class="ev-del" data-ev-del>Delete</button>` : ''}
           <span class="ev-confirm" hidden>Delete this change? <button type="button" class="ev-yes" data-ev-yes>Delete</button> <button type="button" class="ev-keep" data-ev-keep>Keep</button></span>
         </div>
       </div>`;
     }).join('') : '<p class="empty">No stock changes logged yet.</p>';
+    renderLostSummary();
+  }
+
+  // Lost tote charges (All Rentals): how many didn't come back, what's
+  // still owed and what's been collected
+  function renderLostSummary() {
+    const el = $('lostSummary');
+    const withCharge = ALL_RENTALS.filter(r => r.lostCharge);
+    if (!withCharge.length || INVENTORY_ONLY) { el.innerHTML = ''; return; }
+    const amt = v => '$' + (Number.isInteger(v) ? v : (Math.round(v * 100) / 100).toFixed(2));
+    const open = withCharge.filter(r => !r.lostCharge.paidAt && !r.lostCharge.waivedAt);
+    const paid = withCharge.filter(r => r.lostCharge.paidAt);
+    const sum = (l, f) => l.reduce((t, r) => t + (Number(f(r.lostCharge)) || 0), 0);
+    const totes = sum(withCharge, c => c.totes), dollies = sum(withCharge, c => c.dollies);
+    el.innerHTML = `<h2>Lost totes</h2>
+      <div class="rem" style="padding:12px 14px; margin-bottom:16px;">
+        <div style="font-size:15px;"><b>${totes} ${totes === 1 ? 'tote' : 'totes'}${dollies ? ` and ${dollies} ${dollies === 1 ? 'dolly' : 'dollies'}` : ''}</b> not returned on ${withCharge.length} ${withCharge.length === 1 ? 'rental' : 'rentals'}</div>
+        <div style="font-size:14px; color:var(--steel); margin-top:4px;">${amt(sum(paid, c => c.paidAmount ?? c.amount))} collected · <span style="${open.length ? 'color:var(--red-ink);' : ''}">${amt(sum(open, c => c.amount))} still owed</span>${open.length ? ` by ${open.map(r => esc(r.name || 'customer')).join(', ')}` : ''}</div>
+        <a href="admin-rentals.html?filter=lost" style="display:inline-block; margin-top:8px; font-size:14px;">See them on All Rentals</a>
+      </div>`;
   }
 
   // The actionable list behind the "Confirmed, not invoiced" stat — each

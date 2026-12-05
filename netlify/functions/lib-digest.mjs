@@ -9,6 +9,7 @@ import { emailLayout, heading, sectionLabel, pill, button, escapeHtml, emailColo
 import { notify } from "./lib-push.mjs";
 import { getRecipients } from "./lib-recipients.mjs";
 import { autoPaymentReminders } from "./lib-payment-reminder.mjs";
+import { autoLostReminders } from "./lib-lost.mjs";
 
 // Who gets it: App & alerts → Who gets emails (lib-recipients.mjs, "morning")
 const FROM_FALLBACK = "Ready Tote Oklahoma <booking@readytoteokc.com>";
@@ -36,6 +37,14 @@ export async function sendDigest({ notifyPhone = true } = {}) {
   let autoSent = [];
   try { autoSent = await autoPaymentReminders(rentals, sentFlags, paidFlags); }
   catch (e) { console.error("Automatic payment reminders failed:", e.message); }
+  // Lost tote reminders that came due go out by email the same way
+  let lostSent = [];
+  try { lostSent = await autoLostReminders(rentals, sentFlags); }
+  catch (e) { console.error("Automatic lost tote reminders failed:", e.message); }
+  if (lostSent.length) {
+    await notify("payments", { title: `Lost tote reminder${lostSent.length === 1 ? "" : "s"} emailed`, body: `Sent to ${lostSent.map((x) => x.name || "a customer").join(", ")}. Still unpaid.`, url: "/admin-reminders.html", tag: "autolost-" + todayInOklahoma() });
+    autoSent = [...autoSent, ...lostSent.map((x) => ({ ...x, lost: true }))];
+  }
   if (autoSent.length) {
     try { sentFlags = (await metaStore.get("sentFlags", { type: "json" })) || {}; } catch {}
     const names = autoSent.map((x) => x.name || "a customer").join(", ");
@@ -43,7 +52,7 @@ export async function sendDigest({ notifyPhone = true } = {}) {
   }
 
   const rem = computeReminders(rentals, process.env.GOOGLE_REVIEW_LINK || "", sentFlags, paidFlags);
-  const total = rem.delivery.length + rem.pickupTomorrow.length + rem.pickup.length + rem.review.length + rem.followup.length + rem.emailReminder.length + rem.addressCheck.length;
+  const total = rem.delivery.length + rem.pickupTomorrow.length + rem.pickup.length + rem.review.length + rem.followup.length + rem.emailReminder.length + rem.addressCheck.length + rem.lostNotice.length + rem.lostReminder.length;
 
   // Nothing due: still a short email (no phone buzz), so a quiet morning
   // never looks the same as a broken one
@@ -56,7 +65,7 @@ export async function sendDigest({ notifyPhone = true } = {}) {
 
   // The same news on the phone, with the biggest groups named
   const parts = [["delivery", rem.delivery], ["pickup", [...rem.pickupTomorrow, ...rem.pickup]], ["address check", rem.addressCheck],
-    ["payment nudge", [...rem.followup, ...rem.emailReminder]], ["review ask", rem.review]]
+    ["payment nudge", [...rem.followup, ...rem.emailReminder]], ["lost tote charge", [...rem.lostNotice, ...rem.lostReminder]], ["review ask", rem.review]]
     .filter(([, l]) => l.length).map(([w, l]) => `${l.length} ${w}${l.length === 1 ? "" : "s"}`);
   if (notifyPhone) await notify("reminders", {
     title: `${total} reminder${total === 1 ? "" : "s"} today`,
@@ -117,6 +126,8 @@ export async function sendDigest({ notifyPhone = true } = {}) {
             ${section("Pickup in 2 days", rem.pickup)}
             ${section("Review requests", rem.review)}
             ${section("Invoice follow-ups", rem.followup)}
+            ${section("Lost totes: text the pay link", rem.lostNotice)}
+            ${section("Lost totes: reminder text", rem.lostReminder)}
             ${emailSection(rem.emailReminder)}`,
   });
 
@@ -159,8 +170,12 @@ export async function sendEmail(subject, html, attachments = [], to = null) {
 // "Emailed for you this morning": the automatic payment reminders
 function autoSentNote(autoSent) {
   if (!autoSent.length) return "";
+  const inv = autoSent.filter((x) => !x.lost), lost = autoSent.filter((x) => x.lost);
+  const names = (l) => escapeHtml(l.map((x) => x.name || "a customer").join(", "));
   return `${sectionLabel(`Emailed for you this morning (${autoSent.length})`, { top: 22 })}
-            <p style="margin:0; font-size:14px; line-height:1.5; color:${C.ink};">Payment reminder${autoSent.length === 1 ? "" : "s"} with the pay link went to ${escapeHtml(autoSent.map((x) => x.name || "a customer").join(", "))}. Nothing to do unless they reply.</p>`;
+            ${inv.length ? `<p style="margin:0 0 6px; font-size:14px; line-height:1.5; color:${C.ink};">Payment reminder${inv.length === 1 ? "" : "s"} with the pay link went to ${names(inv)}.</p>` : ""}
+            ${lost.length ? `<p style="margin:0 0 6px; font-size:14px; line-height:1.5; color:${C.ink};">Lost tote reminder${lost.length === 1 ? "" : "s"} with the pay link went to ${names(lost)}.</p>` : ""}
+            <p style="margin:0; font-size:14px; line-height:1.5; color:${C.steel};">Nothing to do unless they reply.</p>`;
 }
 
 // The "nothing due today" email: no texts to send, plus the stops coming up
