@@ -19,7 +19,7 @@ import { emailLayout, heading, pill, steps, contactLine, detailsCard, goodToKnow
 import { friendlyTime, dropoffAddressOf, pickupAddressOf, rentalToICSAttachments } from "./lib-reminders.mjs";
 import { notify } from "./lib-push.mjs";
 import { emailLostPaidReceipt } from "./lib-lost.mjs";
-import { lostChargeOpen, lostChargeSummary } from "./lib-reminders.mjs";
+import { lostChargeOpen, lostChargeSummary, lostBalance, lostPayments, lostMoney, settleLostCharge } from "./lib-reminders.mjs";
 import { logChange } from "./lib-changes.mjs";
 
 const FROM_FALLBACK = "Ready Tote Oklahoma <booking@readytoteokc.com>";
@@ -65,14 +65,15 @@ export default async (request) => {
     const lost = await markLostChargePaid(session);
     if (lost) {
       const amt = formatAmount(session.amount_total, session.currency);
+      const due = lostBalance(lost.lostCharge);
       await notify("payments", {
-        title: "Lost tote payment received",
-        body: `${amt || "A payment"} from ${lost.name || session.customer_details?.email || "a customer"} for ${lostChargeSummary(lost.lostCharge)}`,
+        title: due > 0 ? "Partial lost tote payment" : "Lost tote payment received",
+        body: `${amt || "A payment"} from ${lost.name || session.customer_details?.email || "a customer"} for ${lostChargeSummary(lost.lostCharge)}${due > 0 ? `. ${lostMoney(due)} still owed.` : ""}`,
         url: "/admin-rentals.html?q=" + encodeURIComponent(lost.name || ""),
         tag: "lostpaid-" + (session.id || Date.now()),
       });
       await emailLostPaidReceipt(lost, amt, session.customer_details?.email);
-      return new Response("Lost tote charge paid", { status: 200 });
+      return new Response(due > 0 ? "Lost tote charge partly paid" : "Lost tote charge paid", { status: 200 });
     }
   } catch (e) {
     console.error("stripe-webhook: lost tote match failed:", e.message);
@@ -223,9 +224,12 @@ function escapeHtml(str) {
 }
 
 // --- Lost tote charges (lost-totes.mjs) ---
-// The pay link carries client_reference_id = the charge's ref. Without it
-// (an old or hand-copied link), an open charge for the same email at the
-// exact amount counts. Returns the rental (with key) it marked paid, or null.
+// The pay link (shared, or one pasted for this charge) carries
+// client_reference_id = the charge's ref. Without it (an old or hand-copied
+// link), an open charge for the same email and the exact amount owed counts.
+// The payment is added to the charge; paying less than what's owed leaves
+// the rest open.
+// Returns the rental (with key) it recorded the payment on, or null.
 async function markLostChargePaid(session) {
   const ref = String(session.client_reference_id || "");
   const email = normalize(session.customer_details?.email || "");
@@ -239,16 +243,17 @@ async function markLostChargePaid(session) {
   let match = ref.startsWith("lost_") ? rentals.find((r) => r.lostCharge.ref === ref) : null;
   if (!match && email && Number.isFinite(session.amount_total)) {
     match = rentals.find((r) => lostChargeOpen(r.lostCharge) && normalize(r.email || "") === email
-      && Math.round(Number(r.lostCharge.amount) * 100) === session.amount_total);
+      && Math.round(lostBalance(r.lostCharge) * 100) === session.amount_total);
   }
   if (!match) return null;
-  if (match.lostCharge.paidAt && match.lostCharge.stripeSession === session.id) return match;   // a retried event
-  match.lostCharge = { ...match.lostCharge, paidAt: new Date().toISOString(), paidVia: "stripe",
-    paidAmount: Number.isFinite(session.amount_total) ? session.amount_total / 100 : match.lostCharge.amount, stripeSession: session.id || "" };
-  delete match.lostCharge.waivedAt;
+  const lc = match.lostCharge;
+  if (session.id && lostPayments(lc).some((p) => p.session === session.id)) return match;   // a retried event
+  lc.payments = [...lostPayments(lc), { at: new Date().toISOString(), amount: Number.isFinite(session.amount_total) ? session.amount_total / 100 : lostBalance(lc), via: "stripe", session: session.id || "" }];
+  delete lc.waivedAt;
+  settleLostCharge(lc);
   const { key, ...rest } = match;
   await store.setJSON(key, rest);
-  await logChange({ recordKey: key, kind: "rental", record: match, by: "customer", source: "stripe", event: `Lost totes paid by card (${formatAmount(session.amount_total, session.currency)})` });
+  await logChange({ recordKey: key, kind: "rental", record: match, by: "customer", source: "stripe", event: `Lost totes ${lostBalance(match.lostCharge) > 0 ? "partly paid" : "paid"} by card (${formatAmount(session.amount_total, session.currency)}${lostBalance(match.lostCharge) > 0 ? `, ${lostMoney(lostBalance(match.lostCharge))} still owed` : ""})` });
   console.log("stripe-webhook: lost tote charge paid ->", key);
   return match;
 }

@@ -9,7 +9,7 @@
 
 import { getStore } from "@netlify/blobs";
 import { emailLayout, heading, pill, sectionLabel, detailsCard, button, escapeHtml, emailColors as C, SITE_URL } from "./lib-email.mjs";
-import { friendlyTime, dropoffAddressOf, pickupAddressOf, todayInOklahoma, lostChargeOpen, lostChargeSummary } from "./lib-reminders.mjs";
+import { friendlyTime, dropoffAddressOf, pickupAddressOf, todayInOklahoma, lostChargeOpen, lostChargeSummary, lostPayments, lostBalance } from "./lib-reminders.mjs";
 import { sendEmail } from "./lib-digest.mjs";
 import { getRecipients } from "./lib-recipients.mjs";
 
@@ -41,9 +41,12 @@ export function buildWeeklySummary({ rentals = [], requests = [], paidFlags = {}
     .sort((a, b) => (a.invoicedAt || "").localeCompare(b.invoicedAt || ""));
   const sum = (list) => list.reduce((t, r) => t + priceNum(r.price), 0);
   // Lost tote charges (lost-totes.mjs): paid last week, and still open
-  const lostPaid = live.filter((r) => r.lostCharge && inLast(r.lostCharge.paidAt));
+  // (payments made last week, partial ones included; what's left on open ones)
+  const lostPaid = live.filter((r) => lostPayments(r.lostCharge).some((p) => inLast(p.at)));
   const lostOpen = live.filter((r) => lostChargeOpen(r.lostCharge));
-  const lostSum = (list, paid) => list.reduce((t, r) => t + (Number(paid ? r.lostCharge.paidAmount ?? r.lostCharge.amount : r.lostCharge.amount) || 0), 0);
+  const lostSum = (list, paid) => list.reduce((t, r) => t + (paid
+    ? lostPayments(r.lostCharge).filter((p) => inLast(p.at)).reduce((s, p) => s + (Number(p.amount) || 0), 0)
+    : lostBalance(r.lostCharge)), 0);
 
   // Bookings
   const newReqs = requests.filter((q) => inLast(q.submittedAt));

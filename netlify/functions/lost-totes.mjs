@@ -12,18 +12,22 @@
 //          amount defaults to totes x lostToteFee + dollies x lostDollyFee
 //          (settings.mjs); the pay link is the lostToteLink setting.
 //   email  { kind: "notice" | "reminder" }   send or resend the email
-//   paid   { paid: true|false }   paid outside Stripe (cash, Venmo), or undo
+//   paid   { paid: true|false }   the rest paid outside Stripe (cash, Venmo),
+//          or undo (card payments stay; only what was marked by hand goes)
 //   waive  { waived: true|false, reason? }   let it go, or undo
 //   clear  {}   they came back after all: removes the charge and gives the
 //               stock back to Inventory
 //
-// Stripe payments are matched by stripe-webhook.mjs (client_reference_id).
+// Stripe payments are matched by stripe-webhook.mjs (client_reference_id);
+// a payment for less than what's owed is kept and the rest stays owed.
+// record also takes customLink: a Stripe link made for this one charge
+// (say, the right quantity already set), used instead of the shared link.
 
 import { getStore } from "@netlify/blobs";
 import { isAdmin } from "./lib-auth.mjs";
 import { getSettings } from "./settings.mjs";
 import { emailLostCharge } from "./lib-lost.mjs";
-import { lostChargeSummary, lostMoney, todayInOklahoma } from "./lib-reminders.mjs";
+import { lostChargeSummary, lostMoney, lostPayments, lostPaidSoFar, lostBalance, settleLostCharge as settle, todayInOklahoma } from "./lib-reminders.mjs";
 import { logChange, whoFrom } from "./lib-changes.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -53,18 +57,21 @@ export default async (request) => {
         if (!totes && !dollies) return json({ error: "Enter how many totes or dollies are missing." }, 400);
         const settings = await getSettings();
         const link = String(settings.lostToteLink || "");
-        if (!link) return json({ error: "Add your lost tote payment link under App & alerts, Lost totes, first." }, 400);
+        const customLink = String(body.customLink || "").trim();
+        if (customLink && !/^https:\/\/([a-z0-9-]+\.)?stripe\.com\/\S+$/i.test(customLink)) return json({ error: "That doesn't look like a Stripe payment link (https://buy.stripe.com/...)." }, 400);
+        if (!link && !customLink) return json({ error: "Paste a Stripe link for this charge, or add your lost tote link under App & alerts." }, 400);
         const toteFee = Number(settings.lostToteFee) || 0, dollyFee = Number(settings.lostDollyFee) || 0;
         let amount = body.amount === undefined || body.amount === "" ? round2(totes * toteFee + dollies * dollyFee) : round2(Number(String(body.amount).replace(/[^0-9.]/g, "")));
         if (!Number.isFinite(amount) || amount <= 0) return json({ error: "Enter the amount to charge (or set the fees under App & alerts)." }, 400);
         const prev = rental.lostCharge || null;
-        if (prev && prev.paidAt) return json({ error: "This charge is already paid. Mark it unpaid first to change it." }, 400);
+        if (prev && prev.paidAt && lostBalance(prev) <= 0) return json({ error: "This charge is already paid. Mark it unpaid first to change it." }, 400);
+        if (prev && amount < lostPaidSoFar(prev)) return json({ error: `They've already paid ${lostMoney(lostPaidSoFar(prev))}, so the total can't be less than that.` }, 400);
 
         const inventoryKeys = await syncInventory(rental, key, { totes, dollies }, prev);
         const now = new Date().toISOString();
         rental.lostCharge = {
           ...(prev || {}),
-          totes, dollies, toteFee, dollyFee, amount, link,
+          totes, dollies, toteFee, dollyFee, amount, link, customLink,
           note: String(body.note || "").trim().slice(0, 200),
           ref: (prev && prev.ref) || "lost_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16),
           recordedAt: (prev && prev.recordedAt) || now,
@@ -72,6 +79,8 @@ export default async (request) => {
           inventoryKeys,
         };
         delete rental.lostCharge.waivedAt; delete rental.lostCharge.waiveReason;
+        if (!customLink) delete rental.lostCharge.customLink;
+        settle(rental.lostCharge);
         await save(rental);
         await event(`${prev ? "Lost totes updated" : "Lost totes recorded"}: ${lostChargeSummary(rental.lostCharge)}, ${lostMoney(amount)}`);
 
@@ -80,7 +89,7 @@ export default async (request) => {
           const res = await emailLostCharge(key, { ...rental, key }, "notice");
           emailed = res.ok; if (!res.ok) emailError = res.error || "The email didn't send.";
         }
-        return json({ ok: true, lostCharge: (await rentals.get(key, { type: "json" })).lostCharge, emailed, emailError });
+        return json({ ok: true, lostCharge: (await rentals.get(key, { type: "json" })).lostCharge, emailed, emailError});
       }
 
       case "email": {
@@ -93,8 +102,16 @@ export default async (request) => {
 
       case "paid": {
         if (!rental.lostCharge) return json({ error: "No lost totes on this rental." }, 400);
-        if (body.paid === false) { delete rental.lostCharge.paidAt; delete rental.lostCharge.paidVia; delete rental.lostCharge.paidAmount; }
-        else Object.assign(rental.lostCharge, { paidAt: new Date().toISOString(), paidVia: "manual", paidAmount: rental.lostCharge.amount });
+        const lc = rental.lostCharge;
+        if (body.paid === false) {
+          lc.payments = lostPayments(lc).filter((p) => p.via !== "manual");
+          delete lc.paidAt; delete lc.paidVia;
+          settle(lc);
+        } else {
+          const due = lostBalance(lc);
+          lc.payments = [...lostPayments(lc), ...(due > 0 ? [{ at: new Date().toISOString(), amount: due, via: "manual" }] : [])];
+          settle(lc);
+        }
         await save(rental);
         await event(body.paid === false ? "Lost totes charge marked unpaid" : `Lost totes charge marked paid (${lostMoney(rental.lostCharge.amount)})`);
         return json({ ok: true, lostCharge: rental.lostCharge });

@@ -329,12 +329,22 @@ function revenueEntries(rentals, paidFlags, basis) {
     if (basis === 'dropoff' || paidOutsideInvoice(r)) date = r.dropoffDate || '';
     else if (paidFlags[r.key]) date = okDay(paidFlags[r.key]);
     if (date) out.push({ date, amount, rental: r });
-    // A paid lost tote charge (lost-totes.mjs) is money in on the day it's paid
-    const lc = r.lostCharge;
-    if (lc && lc.paidAt) out.push({ date: okDay(lc.paidAt), amount: Number(lc.paidAmount ?? lc.amount) || 0, rental: r, lost: true });
+    // Lost tote charge payments (lost-totes.mjs) are money in on the day each is paid
+    for (const p of lostPayments(r.lostCharge)) out.push({ date: okDay(p.at), amount: Number(p.amount) || 0, rental: r, lost: true, via: p.via });
   }
   return out;
 }
+
+// Lost tote charges (same rules as lib-reminders.mjs): each payment, what's
+// still owed, and whether it's still open
+function lostPayments(lc) {
+  if (!lc) return [];
+  if (Array.isArray(lc.payments)) return lc.payments;
+  return lc.paidAt ? [{ at: lc.paidAt, amount: Number(lc.paidAmount ?? lc.amount) || 0, via: lc.paidVia || 'stripe' }] : [];
+}
+const lostPaidSoFar = lc => round2(lostPayments(lc).reduce((t, p) => t + (Number(p.amount) || 0), 0));
+const lostBalance = lc => lc ? Math.max(0, round2((Number(lc.amount) || 0) - lostPaidSoFar(lc))) : 0;
+const lostIsOpen = lc => !!(lc && lc.recordedAt && !lc.waivedAt && lostBalance(lc) > 0);
 
 // Invoices sent and not paid yet
 function owedRentals(rentals, paidFlags) {
@@ -368,7 +378,7 @@ function stripeFeeCharges(revenue, paidFlags, paidVia, fees) {
   const pct = Number(fees && fees.pct), fixed = Number(fees && fees.fixed);
   if (!Number.isFinite(pct) || !Number.isFinite(fixed)) return [];
   return revenue
-    .filter(x => x.lost ? x.rental.lostCharge.paidVia === 'stripe' && x.amount > 0
+    .filter(x => x.lost ? x.via === 'stripe' && x.amount > 0
       : !paidOutsideInvoice(x.rental) && paidFlags[x.rental.key] && (paidVia[x.rental.key] || 'stripe') === 'stripe' && x.amount > 0)
     .map(x => ({ date: x.date, amount: round2(x.amount * pct / 100 + fixed), category: 'Stripe fees', vendor: 'Stripe',
       description: 'Estimated fee on ' + (x.rental.name || 'a payment') + (x.lost ? ' (lost totes)' : ''), estimated: true, rental: x.rental }));
