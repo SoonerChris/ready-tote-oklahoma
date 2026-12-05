@@ -330,11 +330,48 @@ export function paymentReminderMessageFor(rental) {
 
 // ---- Lost totes (lost-totes.mjs) ----
 // rental.lostCharge: { totes, dollies, amount, link, ref, note, recordedAt,
-//   emailedAt, reminderEmailedAt, paidAt, paidVia, waivedAt, waiveReason,
-//   inventoryKeys }. Open until paid or waived.
+//   emailedAt, reminderEmailedAt, payments: [{ at, amount, via, session }],
+//   paidAmount (paid so far), paidAt + paidVia (once paid in full),
+//   customLink (a Stripe link pasted for this charge, used instead of link),
+//   waivedAt, waiveReason, inventoryKeys }. Open until paid in full or waived.
 export const LOST_REMINDER_DAYS = 5;
+const round2 = (n) => Math.round(n * 100) / 100;
+// Every payment on the charge. Charges paid before partial payments were
+// tracked have only paidAt/paidAmount, which counts as one payment.
+export function lostPayments(lc) {
+  if (!lc) return [];
+  if (Array.isArray(lc.payments)) return lc.payments;
+  return lc.paidAt ? [{ at: lc.paidAt, amount: Number(lc.paidAmount ?? lc.amount) || 0, via: lc.paidVia || "stripe" }] : [];
+}
+export function lostPaidSoFar(lc) {
+  return round2(lostPayments(lc).reduce((t, p) => t + (Number(p.amount) || 0), 0));
+}
+// What's still owed (0 once paid in full)
+export function lostBalance(lc) {
+  return lc ? Math.max(0, round2((Number(lc.amount) || 0) - lostPaidSoFar(lc))) : 0;
+}
 export function lostChargeOpen(lc) {
-  return !!(lc && lc.recordedAt && !lc.paidAt && !lc.waivedAt);
+  return !!(lc && lc.recordedAt && !lc.waivedAt && lostBalance(lc) > 0);
+}
+// paidAmount is what's been paid so far; paidAt/paidVia are set once it's
+// paid in full (card if any of it came by card), and cleared otherwise.
+// Changes lc in place and returns it.
+export function settleLostCharge(lc) {
+  const pays = lostPayments(lc);
+  lc.payments = pays;
+  lc.paidAmount = lostPaidSoFar(lc);
+  if (lostBalance(lc) <= 0 && pays.length) {
+    lc.paidAt = lc.paidAt || pays[pays.length - 1].at;
+    lc.paidVia = pays.some((p) => p.via === "stripe") ? "stripe" : "manual";
+  } else { delete lc.paidAt; delete lc.paidVia; }
+  return lc;
+}
+// With the one shared link (quantity 1 at the per-tote price), how many to
+// enter on the payment page for the balance; 0 when it doesn't apply
+export function lostQuantityHint(lc) {
+  if (!lc || lc.customLink || lc.dollies) return 0;
+  const fee = Number(lc.toteFee) || 0, n = fee ? lostBalance(lc) / fee : 0;
+  return Number.isInteger(n) && n > 1 ? n : 0;
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // "3 totes and 1 dolly"
@@ -351,7 +388,7 @@ export function lostMoney(n) {
 // with the customer's email filled in. Other links are left as they are.
 export function lostPayLink(rental) {
   const lc = rental.lostCharge || {};
-  const link = String(lc.link || "");
+  const link = String(lc.customLink || lc.link || "");
   let u;
   try { u = new URL(link); } catch { return link; }
   if (!/(^|\.)stripe\.com$/.test(u.hostname)) return link;
@@ -371,10 +408,12 @@ export function lostChargeMessageFor(rental, { reminder = false } = {}) {
   const first = (rental.name || "there").split(" ")[0];
   const what = lostChargeSummary(lc);
   const link = lostPayLink(rental);
-  const pay = link ? ` You can pay here: ${link}` : "";
-  const msg = reminder
-    ? `${hi(first)} Just a reminder about the ${lostMoney(lc.amount)} for the ${what} that didn't come back.${pay} If they turn up, reply here and we'll come grab them instead!`
-    : `${hi(first)} Thanks again for renting with us! When we checked in your totes, we came up ${what} short. Per our rental terms, missing items are charged at replacement cost, ${lostMoney(lc.amount)} total.${pay} If they turn up, just reply here and we'll come grab them instead!`;
+  const qty = lostQuantityHint(lc);
+  const pay = link ? ` You can pay here: ${link}${qty ? ` (set the quantity to ${qty})` : ""}` : "";
+  const paid = lostPaidSoFar(lc), due = lostBalance(lc);
+  const msg = reminder || paid
+    ? `${hi(first)} Just a reminder about the ${lostMoney(due)} ${paid ? "still owed " : ""}for the ${what} that didn't come back.${paid ? ` We got your ${lostMoney(paid)} payment, thank you!` : ""}${pay} If they turn up, reply here and we'll come grab them instead!`
+    : `${hi(first)} Thanks again for renting with us! When we checked in your totes, we came up ${what} short. Per our rental terms, missing items are charged at replacement cost, ${lostMoney(due)} total.${pay} If they turn up, just reply here and we'll come grab them instead!`;
   return { message: msg, sms: smsLink(rental.phone, msg) };
 }
 

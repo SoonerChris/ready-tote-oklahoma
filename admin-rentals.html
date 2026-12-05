@@ -697,7 +697,8 @@
   // ---- Lost totes (lost-totes.mjs) ----
   // A charge for totes or dollies that didn't come back: what's missing,
   // the total, the email and texts with the pay link, and whether it's paid.
-  const lostOpen = r => !!(r.lostCharge && !r.lostCharge.paidAt && !r.lostCharge.waivedAt);
+  const lostOpen = r => lostIsOpen(r.lostCharge);
+  const lostSettled = lc => !!lc && (lc.waivedAt || lostBalance(lc) <= 0);
   const lostWhat = lc => [lc.totes ? `${lc.totes} ${lc.totes === 1 ? 'tote' : 'totes'}` : '', lc.dollies ? `${lc.dollies} ${lc.dollies === 1 ? 'dolly' : 'dollies'}` : ''].filter(Boolean).join(' and ');
   const lostAmt = n => { const v = Number(n) || 0; return '$' + (Number.isInteger(v) ? v : v.toFixed(2)); };
   // Out or back (never before it goes out), not cancelled
@@ -712,14 +713,16 @@
     const k = escAttr(r.key);
     const fees = [LOST_SET.toteFee ? `${lostAmt(LOST_SET.toteFee)} a tote` : '', LOST_SET.dollyFee ? `${lostAmt(LOST_SET.dollyFee)} a dolly` : ''].filter(Boolean).join(', ');
     return `<form class="lost-form" data-lost-form="${k}" hidden>
-      <div class="wide"><b>Totes not returned</b><span style="display:block; font-size:13px; color:var(--steel);">${LOST_SET.link ? `Takes them out of Inventory and charges ${esc(fees || 'the amount below')} with your lost tote pay link.` : 'Add your lost tote pay link and fees under <a href="admin-app.html#lostTitle">App &amp; alerts</a> first.'}</span></div>
+      <div class="wide"><b>Totes not returned</b><span style="display:block; font-size:13px; color:var(--steel);">Takes them out of Inventory and charges ${esc(fees || 'the amount below')}. ${LOST_SET.link ? 'Uses your shared lost tote link unless you paste one for this charge.' : 'Paste a Stripe link for this charge (or add a shared one under <a href="admin-app.html#lostTitle">App &amp; alerts</a>).'}</span></div>
       <label>Totes<input type="number" inputmode="numeric" min="0" step="1" name="totes" value="${esc(String(totes || 0))}"></label>
       <label>Dollies<input type="number" inputmode="numeric" min="0" step="1" name="dollies" value="${esc(String(dollies || 0))}"></label>
       <label>Total to charge ($)<input type="text" inputmode="decimal" name="amount" value="${amt ? esc(String(amt)) : ''}" placeholder="0.00"></label>
+      <label class="wide">Stripe link for this charge${LOST_SET.link ? ' (optional)' : ''}<input type="url" name="customLink" value="${escAttr(lc.customLink || '')}" placeholder="https://buy.stripe.com/..." autocomplete="off">
+        <span style="display:block; font-size:12px; margin-top:4px;">Make a link in Stripe for the exact total (or the right quantity) and paste it here. The customer gets this one instead of the shared link.</span></label>
       <label class="wide">Note for the customer (optional)<input type="text" name="note" maxlength="200" value="${escAttr(lc.note || '')}" placeholder="e.g. 2 totes missing at pickup"></label>
       ${r.email ? `<label class="wide check"><input type="checkbox" name="emailNow" ${r.lostCharge ? '' : 'checked'}>Email ${esc(String(r.name || '').split(' ')[0] || 'them')} the charge with a Pay now button</label>` : '<span class="wide" style="font-size:13px; color:var(--steel);">No email on file, so text them the pay link after you save.</span>'}
       <div class="wide actions" style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="ghost-btn" style="background:var(--ink); color:var(--on-ink); border-color:var(--ink);" data-lost="save" data-key="${k}" ${LOST_SET.link ? '' : 'disabled'}>${r.lostCharge ? 'Save changes' : 'Save and charge'}</button>
+        <button type="button" class="ghost-btn" style="background:var(--ink); color:var(--on-ink); border-color:var(--ink);" data-lost="save" data-key="${k}">${r.lostCharge ? 'Save changes' : 'Save and charge'}</button>
         <button type="button" class="ghost-btn" data-lost="cancelform" data-key="${k}">Cancel</button>
       </div>
     </form>`;
@@ -739,7 +742,8 @@
     const first = esc(String(r.name || '').split(' ')[0] || 'them');
     const day = iso => iso ? esc(fmtDate(String(iso).slice(0, 10))) : '';
     let status, acts = [];
-    if (lc.paidAt) {
+    const paidSoFar = lostPaidSoFar(lc), due = lostBalance(lc);
+    if (lostSettled(lc) && !lc.waivedAt) {
       status = pill('ok', lc.paidVia === 'stripe' ? 'Paid by card' : 'Paid') + ` <span>${day(lc.paidAt)}</span>`;
       acts.push(b('unpaid', 'Mark unpaid'));
     } else if (lc.waivedAt) {
@@ -749,16 +753,16 @@
       const noticeSent = SENT_FLAGS['lostNotice:' + r.key];
       const sent = [lc.emailedAt ? `emailed ${day(lc.lastEmailedAt || lc.emailedAt)}` : (r.email ? 'not emailed yet' : 'no email on file'),
         noticeSent ? `texted ${day(noticeSent)}` : '', lc.reminderEmailedAt ? `reminder emailed ${day(lc.reminderEmailedAt)}` : ''].filter(Boolean).join(', ');
-      status = pill('err', 'Unpaid') + ` <span>${esc(sent)}</span>`;
+      status = (paidSoFar ? pill('pending', `${lostAmt(due)} still owed`) + ` <span>${esc(lostAmt(paidSoFar))} paid · </span>` : pill('err', 'Unpaid')) + ` <span>${esc(sent)}</span>`;
       if (r.phone) acts.push(noticeSent
         ? textBtn('lostReminder', r.key, r.lostReminderSms, '', 'Text reminder', '')
         : textBtn('lostNotice', r.key, r.lostNoticeSms, '', 'Text ' + first + ' the pay link', ''));
       if (r.email) acts.push(b(lc.emailedAt ? 'remind' : 'email', lc.emailedAt ? 'Email a reminder' : 'Email the charge'));
       acts.push(b('paid', 'Mark paid'), b('form', 'Edit'), b('waive', 'Waive'));
     }
-    if (!lc.paidAt) acts.push(b('clear', 'Totes came back'));
-    return `<div class="lost-box${lc.paidAt || lc.waivedAt ? ' settled' : ''}">
-      <div class="what"><b>${esc(lostWhat(lc))} not returned · ${esc(lostAmt(lc.paidAmount ?? lc.amount))}</b> ${status}${lc.note ? `<span style="display:block;">${esc(lc.note)}</span>` : ''}</div>
+    if (!paidSoFar) acts.push(b('clear', 'Totes came back'));
+    return `<div class="lost-box${lostSettled(lc) ? ' settled' : ''}">
+      <div class="what"><b>${esc(lostWhat(lc))} not returned · ${esc(lostAmt(lc.amount))}</b> ${status}${lc.note ? `<span style="display:block;">${esc(lc.note)}</span>` : ''}${lc.customLink ? `<span style="display:block; font-size:13px;">Pay link for this charge: <a href="${escAttr(lc.customLink)}" target="_blank" rel="noopener">${esc(lc.customLink.replace(/^https:\/\//, ''))}</a></span>` : ''}</div>
       <div class="actions">${acts.join('')}</div>
     </div>${lostFormHtml(r)}`;
   }
@@ -787,7 +791,7 @@
         const f = new FormData(form);
         if (!r.lostCharge && !confirm(`Charge ${first} ${lostAmt(f.get('amount'))} for ${lostWhat({ totes: +f.get('totes'), dollies: +f.get('dollies') }) || 'nothing'}? This also takes them out of Inventory.`)) return;
         t.disabled = true;
-        const d = await lostCall({ action: 'record', key, totes: f.get('totes'), dollies: f.get('dollies'), amount: f.get('amount'), note: f.get('note'), emailNow: f.get('emailNow') === 'on' });
+        const d = await lostCall({ action: 'record', key, totes: f.get('totes'), dollies: f.get('dollies'), amount: f.get('amount'), note: f.get('note'), customLink: (f.get('customLink') || '').trim(), emailNow: f.get('emailNow') === 'on' });
         msg = (d.emailed ? `Saved and emailed ${first}. Text them the pay link too from the card.` : d.emailError ? `Saved, but the email didn't send: ${d.emailError}` : 'Saved. Text them the pay link from the card.');
       } else if (act === 'email' || act === 'remind') {
         t.disabled = true;

@@ -269,7 +269,7 @@
   // (the site sends it), mark paid if they paid another way
   function lostCard(type, r) {
     const lc = r.lostCharge || {};
-    const amt = (v => '$' + (Number.isInteger(v) ? v : v.toFixed(2)))(Number(lc.amount) || 0);
+    const amt = (v => '$' + (Number.isInteger(v) ? v : v.toFixed(2)) + (lostPaidSoFar(lc) ? ' still owed' : ''))(lostBalance(lc));
     const reminder = type === 'lostReminder';
     const mailed = reminder ? lc.reminderEmailedAt : lc.emailedAt;
     const facts = [fmtPhone(r.phone), r.address, amt, mailed ? 'emailed ' + shortDate(String(mailed).slice(0, 10)) : r.email ? 'not emailed' : 'no email'].filter(Boolean).map(esc).join(' · ');

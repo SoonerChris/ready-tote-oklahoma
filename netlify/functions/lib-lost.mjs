@@ -14,7 +14,7 @@
 import { getStore } from "@netlify/blobs";
 import { getRecipients } from "./lib-recipients.mjs";
 import { emailLayout, heading, pill, detailsCard, button, contactLine, escapeHtml, htmlToText } from "./lib-email.mjs";
-import { computeReminders, lostChargeSummary, lostMoney, lostPayLink, todayInOklahoma } from "./lib-reminders.mjs";
+import { computeReminders, lostChargeSummary, lostMoney, lostPayLink, lostPaidSoFar, lostBalance, lostQuantityHint, todayInOklahoma } from "./lib-reminders.mjs";
 import { getSettings } from "./settings.mjs";
 
 const FROM_FALLBACK = "Ready Tote Oklahoma <booking@readytoteokc.com>";
@@ -27,7 +27,7 @@ export function lostEmailProblem(rental) {
   const lc = rental.lostCharge;
   if (!lc) return "No lost totes recorded on this rental";
   if (!rental.email) return "This rental has no email on file";
-  if (!lc.link) return "No payment link on this charge";
+  if (!lc.customLink && !lc.link) return "No payment link on this charge";
   return null;
 }
 
@@ -39,6 +39,8 @@ function rowsFor(rental) {
     each(lc.totes, lc.toteFee, "Tote", "Totes"),
     each(lc.dollies, lc.dollyFee, "Dolly", "Dollies"),
     lc.note ? ["Note", escapeHtml(lc.note)] : null,
+    lostPaidSoFar(lc) ? ["Charge", escapeHtml(lostMoney(lc.amount))] : null,
+    lostPaidSoFar(lc) ? ["Paid so far", escapeHtml(lostMoney(lostPaidSoFar(lc)))] : null,
   ];
 }
 
@@ -50,21 +52,21 @@ export async function emailLostCharge(key, rental, kind = "notice") {
   const lc = rental.lostCharge;
   const first = escapeHtml((rental.name || "there").split(" ")[0]);
   const what = escapeHtml(lostChargeSummary(lc));
-  const total = escapeHtml(lostMoney(lc.amount));
-  const count = (lc.totes || 0) + (lc.dollies || 0);
-  const reminder = kind === "reminder";
+  const total = escapeHtml(lostMoney(lostBalance(lc)));
+  const qty = lostQuantityHint(lc);
+  const reminder = kind === "reminder" || lostPaidSoFar(lc) > 0;
 
   const html = emailLayout({
-    preheader: reminder ? `Reminder: ${lostMoney(lc.amount)} for items not returned.` : `${lostChargeSummary(lc)} from your rental didn't come back.`,
+    preheader: reminder ? `Reminder: ${lostMoney(lostBalance(lc))} still owed for items not returned.` : `${lostChargeSummary(lc)} from your rental didn't come back.`,
     body: `
             ${heading(reminder ? `A quick reminder, ${first}` : `About your returned totes, ${first}`, {
               badge: pill(reminder ? "Still open" : "Items not returned", "gold"),
               lead: reminder
-                ? `We haven't received payment yet for the ${what} that didn't come back from your rental.`
+                ? (lostPaidSoFar(lc) ? `Thanks for your payment of ${escapeHtml(lostMoney(lostPaidSoFar(lc)))}. There's ${total} still owed for the ${what} that didn't come back from your rental.` : `We haven't received payment yet for the ${what} that didn't come back from your rental.`)
                 : `Thanks again for renting with us! When we checked your totes back in, we came up ${what} short. Per our rental terms, items that aren't returned are charged at replacement cost.`,
             })}
             ${detailsCard({ label: "Replacement charge", rows: rowsFor(rental), total: ["Total due", total] })}
-            ${button(lostPayLink(rental), "Pay now", { note: `Secure payment by Stripe${!lc.dollies && count > 1 ? `. If the payment page asks for a quantity, enter ${count}.` : ""}` })}
+            ${button(lostPayLink(rental), "Pay now", { note: `Secure payment by Stripe${qty ? `. On the payment page, set the quantity to ${qty}.` : ""}` })}
             <p style="margin:0; font-size:14px; line-height:1.6; color:#6B6259; text-align:center;"><strong style="color:#1E1B18;">Found them?</strong> Just reply and we'll come pick them up instead. No charge.</p>
             ${contactLine("Questions about this charge?")}`,
   });
@@ -109,15 +111,17 @@ export async function emailLostPaidReceipt(rental, amountText, toEmail) {
   const to = toEmail || rental.email;
   if (!to) return false;
   const lc = rental.lostCharge || {};
+  const due = lostBalance(lc);
   const first = escapeHtml((rental.name || "there").split(" ")[0]);
   const html = emailLayout({
-    preheader: "Payment received. Thank you!",
+    preheader: due > 0 ? `Payment received. ${lostMoney(due)} still owed.` : "Payment received. Thank you!",
     body: `
             ${heading(`Thank you, ${first}`, {
               badge: pill("Paid", "green"),
-              lead: `We received your payment${amountText ? ` of <strong style="color:#1E1B18;">${escapeHtml(amountText)}</strong>` : ""} for the ${escapeHtml(lostChargeSummary(lc))} that didn't come back. You're all settled up.`,
+              lead: `We received your payment${amountText ? ` of <strong style="color:#1E1B18;">${escapeHtml(amountText)}</strong>` : ""} for the ${escapeHtml(lostChargeSummary(lc))} that didn't come back. ${due > 0 ? `There's <strong style="color:#1E1B18;">${escapeHtml(lostMoney(due))}</strong> still owed. You can pay it below.` : "You're all settled up."}`,
             })}
-            ${detailsCard({ label: "Replacement charge", rows: rowsFor(rental), total: ["Paid", escapeHtml(amountText || lostMoney(lc.amount))] })}
+            ${detailsCard({ label: "Replacement charge", rows: rowsFor(rental), total: due > 0 ? ["Still owed", escapeHtml(lostMoney(due))] : ["Paid", escapeHtml(lostMoney(lostPaidSoFar(lc)))] })}
+            ${due > 0 ? button(lostPayLink(rental), "Pay the rest", { note: `Secure payment by Stripe${lostQuantityHint(lc) ? `. On the payment page, set the quantity to ${lostQuantityHint(lc)}.` : ""}` }) : ""}
             <p style="margin:18px 0 0; font-size:14px; line-height:1.6; color:#6B6259; text-align:center;">Thanks for renting with Ready Tote Oklahoma. We'd love to help with your next move!</p>
             ${contactLine("Questions?")}`,
   });
@@ -129,7 +133,7 @@ export async function emailLostPaidReceipt(rental, amountText, toEmail) {
       to: [to],
       bcc: await getRecipients("copies"),
       reply_to: OWNER_EMAIL,
-      subject: "Payment received, thank you | Ready Tote Oklahoma",
+      subject: due > 0 ? "Payment received, balance still owed | Ready Tote Oklahoma" : "Payment received, thank you | Ready Tote Oklahoma",
       html,
       text: htmlToText(html),
     }),
