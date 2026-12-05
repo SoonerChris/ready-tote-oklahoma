@@ -158,6 +158,8 @@
     { id: 'addressCheck',   title: 'Confirm pickup address', short: 'address check',      note: 'from 5 days before pickup; 2 days out it also reminds them of the pickup' },
     { id: 'emailReminder',  title: 'Payment reminders',        short: 'payment reminder',   note: 'from 5 days after invoicing' },
     { id: 'followup',       title: 'Invoice follow-ups',     short: 'invoice follow-up',  note: '3 to 4 days after invoicing' },
+    { id: 'lostNotice',     title: 'Lost totes: send the pay link', short: 'lost totes text', note: 'from the day it’s recorded on All Rentals' },
+    { id: 'lostReminder',   title: 'Lost totes: reminders',  short: 'lost totes reminder', note: '5 days after the first text or email' },
     { id: 'review',         title: 'Review requests',        short: 'review request',     note: 'from 3 days after pickup' },
   ];
   let DUE_BY_KEY = {};
@@ -187,7 +189,8 @@
     const sorted = id => (REM[id] || []).slice().sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
     // One text per person (combineTexts): the card sits in the most urgent
     // section, and the other sections leave that person out
-    const textSecs = SECTIONS.filter(x => x.id !== 'emailReminder');
+    const PAY_SECS = ['emailReminder', 'lostNotice', 'lostReminder'];
+    const textSecs = SECTIONS.filter(x => !PAY_SECS.includes(x.id));
     const LEAD = new Map(), FOLDED = new Set();
     for (const t of combineTexts(textSecs.flatMap(sec => sorted(sec.id).map(r => ({ ...r, sec: sec.short }))))) {
       LEAD.set(t.flagIds[0], t);
@@ -197,10 +200,10 @@
     for (const sec of SECTIONS) {
       const items = sorted(sec.id).filter(r => !FOLDED.has(r.flagId));
       if (!items.length) continue;
-      if (sec.id === 'emailReminder') payments += items.length; else texts += items.length;
+      if (PAY_SECS.includes(sec.id)) payments += items.length; else texts += items.length;
       overdue += items.filter(r => r.overdue).length;
       html += `<h2 class="sec-h">${sec.title}<span class="n">${items.length}</span>${sec.note ? `<span class="note">${sec.note}</span>` : ''}</h2>`
-        + items.map(r => sec.id === 'emailReminder' ? paymentCard(r) : textCard(sec.id, LEAD.get(r.flagId) || { ...r, flagIds: [r.flagId], parts: [r] })).join('');
+        + items.map(r => sec.id === 'emailReminder' ? paymentCard(r) : sec.id.startsWith('lost') ? lostCard(sec.id, r) : textCard(sec.id, LEAD.get(r.flagId) || { ...r, flagIds: [r.flagId], parts: [r] })).join('');
     }
     $('due').innerHTML = html;
     $('due').querySelectorAll('.email-reminder-btn').forEach(btn => btn.addEventListener('click', () => sendEmailReminder(btn.dataset.key)));
@@ -214,7 +217,7 @@
     s.className = 'summary';
     const parts = [];
     if (texts) parts.push(`<b>${texts}</b><span>text${texts === 1 ? '' : 's'} to send</span>`);
-    if (payments) parts.push(`<b>${payments}</b><span>unpaid invoice${payments === 1 ? '' : 's'} to nudge</span>`);
+    if (payments) parts.push(`<b>${payments}</b><span>unpaid charge${payments === 1 ? '' : 's'} to nudge</span>`);
     if (overdue) parts.push(`<span class="od">${overdue} overdue</span>`);
     s.innerHTML = parts.join('');
   }
@@ -262,10 +265,36 @@
       </div>`;
   }
 
+  // Lost totes (lost-totes.mjs): text the pay link (you send it), email it
+  // (the site sends it), mark paid if they paid another way
+  function lostCard(type, r) {
+    const lc = r.lostCharge || {};
+    const amt = (v => '$' + (Number.isInteger(v) ? v : v.toFixed(2)))(Number(lc.amount) || 0);
+    const reminder = type === 'lostReminder';
+    const mailed = reminder ? lc.reminderEmailedAt : lc.emailedAt;
+    const facts = [fmtPhone(r.phone), r.address, amt, mailed ? 'emailed ' + shortDate(String(mailed).slice(0, 10)) : r.email ? 'not emailed' : 'no email'].filter(Boolean).map(esc).join(' · ');
+    const mailBtn = r.email ? `<button type="button" class="ghost" data-lostmail="${reminder ? 'reminder' : 'notice'}" data-key="${escAttr(r.key)}">${mailed ? 'Email again' : 'Email'}</button>` : '';
+    return `
+      <div class="rem rcard">
+        <div class="rtop">
+          <div class="rmain">
+            <div class="who">${esc(r.name)}${dueTag(r)}</div>
+            <div class="meta">${facts}</div>
+          </div>
+          <div class="ract">${r.phone ? `<a class="sms-btn" href="${escAttr(r.sms || '#')}" data-text data-flags="${escAttr(JSON.stringify([r.flagId]))}">Text ${esc(first(r))}</a>` : ''}${mailBtn}
+            <button type="button" class="ghost" data-lostpaid data-key="${escAttr(r.key)}" data-name="${escAttr(r.name)}">Mark paid</button>
+            <button type="button" class="skip" data-skip data-flags="${escAttr(JSON.stringify([r.flagId]))}">Skip</button></div>
+        </div>
+        ${alsoLine(r, reminder ? 'lost totes reminder' : 'lost totes text')}
+        <details class="preview" data-flag="${escAttr(r.flagId)}"><summary>Show text message</summary><div class="msg">${esc(r.message)}</div></details>
+      </div>`;
+  }
+
   // ---- Sent today: what's done, with undo ----
   const SENT_LABEL = {
     arrival: '1-hour delivery text', arrivalPickup: '1-hour pickup text', delivery: 'Delivery reminder', pickupTomorrow: 'Pickup tomorrow', pickup: 'Pickup in 2 days', addressCheck: 'Confirm address',
     review: 'Review request', followup: 'Invoice follow-up', emailReminder: 'Payment email', textReminder: 'Payment text', invoiceSent: 'Invoice sent text',
+    lostNotice: 'Lost totes text', lostReminder: 'Lost totes reminder',
   };
   function renderSentToday() {
     const chicagoDay = v => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }); };
@@ -337,7 +366,11 @@
   async function post(fn, body) {
     const resp = await fetch('/.netlify/functions/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ secret: $('secret').value.trim(), ...body }) });
-    if (!resp.ok) throw new Error(await resp.text().catch(() => '') || String(resp.status));
+    if (!resp.ok) {
+      const txt = await resp.text().catch(() => '');
+      let msg = txt; try { msg = JSON.parse(txt).error || txt; } catch {}
+      throw new Error(msg || String(resp.status));
+    }
   }
   async function setFlag(flagIds, extra, okMsg) {
     try { await post('mark-sent', { flagIds, ...extra }); if (okMsg) showOk(okMsg); load(); }
@@ -346,8 +379,21 @@
   const flagsOf = el => { try { return JSON.parse(el.dataset.flags || el.dataset.undo); } catch { return []; } };
   const SAVING = new Set();   // Text taps still saving, so a double tap marks once
   document.querySelector('.card').addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-text],[data-skip],[data-paid],[data-undo],[data-unpaid]');
+    const t = e.target.closest('[data-text],[data-skip],[data-paid],[data-undo],[data-unpaid],[data-lostpaid],[data-lostmail]');
     if (!t) return;
+    if (t.matches('[data-lostmail]')) {
+      t.disabled = true;
+      try { await post('lost-totes', { action: 'email', key: t.dataset.key, kind: t.dataset.lostmail }); showOk('Emailed.'); load(); }
+      catch (err) { t.disabled = false; showErr('Couldn’t email. ' + (err.message || '')); }
+      return;
+    }
+    if (t.matches('[data-lostpaid]')) {
+      if (!confirm(`Mark ${t.dataset.name}'s lost tote charge paid (cash, Venmo or check)?`)) return;
+      t.disabled = true;
+      try { await post('lost-totes', { action: 'paid', key: t.dataset.key }); showOk(`Marked ${t.dataset.name}'s lost totes paid.`); load(); }
+      catch (err) { t.disabled = false; showErr('Couldn’t mark paid. ' + (err.message || '')); }
+      return;
+    }
     if (t.matches('[data-text]')) {
       // Messages opens with the text written out; it counts as sent now,
       // and the card moves to Sent today once you're back

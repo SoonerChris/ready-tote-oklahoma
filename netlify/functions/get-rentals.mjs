@@ -3,7 +3,8 @@
 // Admin only (signed-in session, see lib-auth.mjs) (same secret as the invoice admin page).
 
 import { getStore } from "@netlify/blobs";
-import { computeReminders, reviewMessageFor, deliveryMessageFor, pickupMessageFor, followupMessageFor, paymentReminderMessageFor, pickupAddressRequestMessageFor, invoiceSentMessageFor } from "./lib-reminders.mjs";
+import { computeReminders, reviewMessageFor, deliveryMessageFor, pickupMessageFor, followupMessageFor, paymentReminderMessageFor, pickupAddressRequestMessageFor, invoiceSentMessageFor, lostChargeMessageFor } from "./lib-reminders.mjs";
+import { getSettings } from "./settings.mjs";
 import { accessLevel } from "./lib-auth.mjs";
 
 export default async (request) => {
@@ -73,7 +74,8 @@ export default async (request) => {
   try {
     const inv = getStore({ name: "inventory", consistency: "strong" });
     const { blobs } = await inv.list();
-    const events = (await Promise.all(blobs.map((b) => inv.get(b.key, { type: "json" })))).filter((e) => e && e.rentalKey);
+    // (stock logged by a lost tote charge shows with the charge instead)
+    const events = (await Promise.all(blobs.map((b) => inv.get(b.key, { type: "json" })))).filter((e) => e && e.rentalKey && !e.lostCharge);
     const byKey = {};
     for (const e of events) (byKey[e.rentalKey] ||= []).push({ date: e.date, item: e.item || "tote", type: e.type, quantity: e.quantity });
     for (const r of rentals) if (byKey[r.key]) r.stockLosses = byKey[r.key];
@@ -95,9 +97,17 @@ export default async (request) => {
     r.paymentReminderSms = pr.sms;
     r.addressCheckSms = av.sms;
     r.invoiceSentSms = iv.sms;
+    if (r.lostCharge) {
+      r.lostNoticeSms = lostChargeMessageFor(r).sms;
+      r.lostReminderSms = lostChargeMessageFor(r, { reminder: true }).sms;
+    }
   }
 
-  return new Response(JSON.stringify({ rentals, reminders, sentFlags, paidFlags, paidVia, skippedFlags, reviewLinkMissing: !reviewLink }), {
+  // Lost tote fees and pay link (App & alerts), for the Lost totes form
+  let lost = {};
+  try { const s = await getSettings(); lost = { link: s.lostToteLink || "", toteFee: s.lostToteFee ?? null, dollyFee: s.lostDollyFee ?? null }; } catch {}
+
+  return new Response(JSON.stringify({ rentals, reminders, sentFlags, paidFlags, paidVia, skippedFlags, reviewLinkMissing: !reviewLink, lostSettings: lost }), {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });

@@ -107,6 +107,18 @@
   .facts .k{color:var(--steel); display:inline-block; min-width:76px;}
 
   /* Next step: the one text that's due next, as the main button */
+  .lost-box{padding:12px 14px; border:1px solid var(--rule-soft, var(--control)); border-left:4px solid var(--red-ink); border-radius:8px; margin-bottom:12px;}
+  .lost-box.settled{border-left-color:var(--green-ink);}
+  .lost-box .what{font-size:14px; margin-bottom:8px;}
+  .lost-box .what b{font-size:15px;}
+  .lost-box .what span{color:var(--steel);}
+  .lost-box .actions{display:flex; flex-wrap:wrap; gap:8px; margin:0;}
+  .lost-form{display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; padding:12px 14px; background:var(--surface-2); border-radius:8px; margin-bottom:12px;}
+  .lost-form label{font-size:13px; color:var(--steel); margin:0;}
+  .lost-form input{margin:4px 0 0; width:100%; box-sizing:border-box;}
+  .lost-form .wide{grid-column:1 / -1;}
+  .lost-form .check{display:flex; gap:8px; align-items:center; font-size:14px; color:var(--ink);}
+  .lost-form .check input{width:auto; margin:0;}
   .next{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; background:var(--surface-2); border-radius:8px; margin-bottom:12px;}
   .next .what{font-size:14px;}
   .next .what b{display:block; font-size:15px;}
@@ -202,7 +214,7 @@
   $('startFrom').value = sessionStorage.getItem('rto-admin-startfrom') || '';
   $('startFrom').addEventListener('input', () => sessionStorage.setItem('rto-admin-startfrom', $('startFrom').value));
 
-  let ALL_RENTALS = [], REM = {};
+  let ALL_RENTALS = [], REM = {}, LOST_SET = {};
   // Package Stripe links and what each charges, for the price check on edit
   let PKG_LINKS = {};
   fetch('packages.json').then(r => r.json()).then(d => { for (const p of d.packages || []) if (p.stripeUrl) PKG_LINKS[p.stripeUrl] = p.price; }).catch(() => {});
@@ -238,6 +250,7 @@
         SENT_FLAGS = data.sentFlags || {};
         PAID_FLAGS = data.paidFlags || {};
         REM = data.reminders || {};
+        LOST_SET = data.lostSettings || {};
         // Every action reloads the list from the server so text links and
         // flags stay right; the open cards, open panels and scroll position
         // are put back so you don't lose your place.
@@ -292,6 +305,7 @@
     ['unpaid', 'Unpaid', r => isUnpaid(r)],
     ['info', 'Needs info', r => !r.cancelled && missingInfo(r).length > 0],
     ['done', 'Done', isDone],
+    ['lost', 'Lost totes', r => !r.cancelled && !!r.lostCharge],
     ['cancelled', 'Cancelled', r => !!r.cancelled],
   ];
   function matchesSearch(r) {
@@ -385,7 +399,7 @@
           </div>
           <div class="sum-side">
             <div class="price">${fmtPrice(r.price)}</div>
-            <div class="pills">${r.cancelled ? pill('neutral', 'Cancelled') : ''}${status}${pay}${r.isMilitary ? pill('neutral', 'Military') : ''}${missing.length ? pill('err', 'Needs info', 'Missing ' + missing.join(', ')) : ''}</div>
+            <div class="pills">${r.cancelled ? pill('neutral', 'Cancelled') : ''}${status}${pay}${r.isMilitary ? pill('neutral', 'Military') : ''}${lostOpen(r) ? pill('err', 'Lost totes') : ''}${missing.length ? pill('err', 'Needs info', 'Missing ' + missing.join(', ')) : ''}</div>
           </div>
         </div>
         <div class="rem-details">
@@ -404,6 +418,7 @@
           ${r.notes ? `<div class="msg">${esc(r.notes)}</div>` : ''}
           ${r.cancelled ? `<div class="next upcoming"><div class="what"><b>Cancelled ${esc(fmtDate((r.cancelledAt || '').slice(0, 10)))}</b><span>${esc(r.cancelReason || 'No reason given')}. It doesn't count in reminders, inventory, availability or revenue.</span></div><button type="button" class="ghost-btn" onclick="restoreRental('${k}')">Restore rental</button></div>` : nextStep(r)}
           ${paymentControls ? `<div class="actions payment-actions">${paymentControls}</div>` : ''}
+          ${lostHtml(r)}
           ${marksHtml(r)}
           ${canExtend(r) ? `<div class="actions"><button type="button" class="ghost-btn" data-extend="${k}">Extend rental</button></div>` : ''}
           ${canLinkExtension(r) ? `<div class="actions"><button type="button" class="ghost-btn" data-linkext="${k}">Link as extension</button></div>` : ''}
@@ -432,6 +447,7 @@
             <div class="actions">
               ${paid ? payBtn(r) : ''}
               <button type="button" class="edit-military-btn" data-key="${k}" data-military="${r.isMilitary ? 'true' : 'false'}" style="width:auto; padding:8px 16px; font-size:14px; background:var(--white); color:var(--ink); border:1px solid var(--control); border-radius:6px; cursor:pointer;">${r.isMilitary ? 'Remove military discount' : 'Mark as military'}</button>
+              ${canRecordLost(r) && !r.lostCharge ? `<button type="button" class="ghost-btn" data-lost="form" data-key="${k}">Totes not returned</button>` : ''}
               ${r.cancelled ? '' : `<button type="button" class="ghost-btn" onclick="this.closest('.xpanel').querySelector('.cancel-box').hidden = false">Cancel rental</button>`}
               <button type="button" class="delete-btn" onclick="deleteRental('${k}', '${esc(r.name).replaceAll("'", '&#39;')}')">Delete rental</button>
             </div>
@@ -678,6 +694,132 @@
   // ---- Delivered / Picked up ----
   // Tap when it actually happens. Marking overrides the clock: delivered
   // stays "Out now" until picked up, and turns "Late pickup" after its time.
+  // ---- Lost totes (lost-totes.mjs) ----
+  // A charge for totes or dollies that didn't come back: what's missing,
+  // the total, the email and texts with the pay link, and whether it's paid.
+  const lostOpen = r => !!(r.lostCharge && !r.lostCharge.paidAt && !r.lostCharge.waivedAt);
+  const lostWhat = lc => [lc.totes ? `${lc.totes} ${lc.totes === 1 ? 'tote' : 'totes'}` : '', lc.dollies ? `${lc.dollies} ${lc.dollies === 1 ? 'dolly' : 'dollies'}` : ''].filter(Boolean).join(' and ');
+  const lostAmt = n => { const v = Number(n) || 0; return '$' + (Number.isInteger(v) ? v : v.toFixed(2)); };
+  // Out or back (never before it goes out), not cancelled
+  const canRecordLost = r => !r.cancelled && r.dropoffDate && r.dropoffDate <= TODAY;
+  const lostDefault = (totes, dollies) => (Number(totes) || 0) * (Number(LOST_SET.toteFee) || 0) + (Number(dollies) || 0) * (Number(LOST_SET.dollyFee) || 0);
+  function lostFormHtml(r) {
+    const lc = r.lostCharge || {};
+    // Stock already logged as lost against this rental on Inventory fills in the counts
+    const byHand = item => (r.stockLosses || []).filter(l => l.type === 'lost' && (l.item || 'tote') === item).reduce((t, l) => t + (Number(l.quantity) || 0), 0);
+    const totes = lc.totes ?? byHand('tote'), dollies = lc.dollies ?? byHand('dolly');
+    const amt = lc.amount ?? lostDefault(totes, dollies);
+    const k = escAttr(r.key);
+    const fees = [LOST_SET.toteFee ? `${lostAmt(LOST_SET.toteFee)} a tote` : '', LOST_SET.dollyFee ? `${lostAmt(LOST_SET.dollyFee)} a dolly` : ''].filter(Boolean).join(', ');
+    return `<form class="lost-form" data-lost-form="${k}" hidden>
+      <div class="wide"><b>Totes not returned</b><span style="display:block; font-size:13px; color:var(--steel);">${LOST_SET.link ? `Takes them out of Inventory and charges ${esc(fees || 'the amount below')} with your lost tote pay link.` : 'Add your lost tote pay link and fees under <a href="admin-app.html#lostTitle">App &amp; alerts</a> first.'}</span></div>
+      <label>Totes<input type="number" inputmode="numeric" min="0" step="1" name="totes" value="${esc(String(totes || 0))}"></label>
+      <label>Dollies<input type="number" inputmode="numeric" min="0" step="1" name="dollies" value="${esc(String(dollies || 0))}"></label>
+      <label>Total to charge ($)<input type="text" inputmode="decimal" name="amount" value="${amt ? esc(String(amt)) : ''}" placeholder="0.00"></label>
+      <label class="wide">Note for the customer (optional)<input type="text" name="note" maxlength="200" value="${escAttr(lc.note || '')}" placeholder="e.g. 2 totes missing at pickup"></label>
+      ${r.email ? `<label class="wide check"><input type="checkbox" name="emailNow" ${r.lostCharge ? '' : 'checked'}>Email ${esc(String(r.name || '').split(' ')[0] || 'them')} the charge with a Pay now button</label>` : '<span class="wide" style="font-size:13px; color:var(--steel);">No email on file, so text them the pay link after you save.</span>'}
+      <div class="wide actions" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="ghost-btn" style="background:var(--ink); color:var(--on-ink); border-color:var(--ink);" data-lost="save" data-key="${k}" ${LOST_SET.link ? '' : 'disabled'}>${r.lostCharge ? 'Save changes' : 'Save and charge'}</button>
+        <button type="button" class="ghost-btn" data-lost="cancelform" data-key="${k}">Cancel</button>
+      </div>
+    </form>`;
+  }
+  function lostHtml(r) {
+    if (r.cancelled) return '';
+    const k = escAttr(r.key);
+    const lc = r.lostCharge;
+    const b = (act, label, extra = '') => `<button type="button" class="ghost-btn" data-lost="${act}" data-key="${k}"${extra}>${label}</button>`;
+    if (!lc) {
+      // Logged as lost on Inventory but not charged yet: offer to charge it
+      const handLost = (r.stockLosses || []).some(l => l.type === 'lost');
+      if (!handLost || !canRecordLost(r)) return lostFormHtml(r);
+      return `<div class="lost-box"><div class="what"><b>Logged as not returned on Inventory</b><span> · not charged yet</span></div>
+        <div class="actions">${b('form', 'Charge for lost totes')}</div></div>${lostFormHtml(r)}`;
+    }
+    const first = esc(String(r.name || '').split(' ')[0] || 'them');
+    const day = iso => iso ? esc(fmtDate(String(iso).slice(0, 10))) : '';
+    let status, acts = [];
+    if (lc.paidAt) {
+      status = pill('ok', lc.paidVia === 'stripe' ? 'Paid by card' : 'Paid') + ` <span>${day(lc.paidAt)}</span>`;
+      acts.push(b('unpaid', 'Mark unpaid'));
+    } else if (lc.waivedAt) {
+      status = pill('neutral', 'Waived') + ` <span>${day(lc.waivedAt)}${lc.waiveReason ? ' · ' + esc(lc.waiveReason) : ''}</span>`;
+      acts.push(b('unwaive', 'Charge it again'));
+    } else {
+      const noticeSent = SENT_FLAGS['lostNotice:' + r.key];
+      const sent = [lc.emailedAt ? `emailed ${day(lc.lastEmailedAt || lc.emailedAt)}` : (r.email ? 'not emailed yet' : 'no email on file'),
+        noticeSent ? `texted ${day(noticeSent)}` : '', lc.reminderEmailedAt ? `reminder emailed ${day(lc.reminderEmailedAt)}` : ''].filter(Boolean).join(', ');
+      status = pill('err', 'Unpaid') + ` <span>${esc(sent)}</span>`;
+      if (r.phone) acts.push(noticeSent
+        ? textBtn('lostReminder', r.key, r.lostReminderSms, '', 'Text reminder', '')
+        : textBtn('lostNotice', r.key, r.lostNoticeSms, '', 'Text ' + first + ' the pay link', ''));
+      if (r.email) acts.push(b(lc.emailedAt ? 'remind' : 'email', lc.emailedAt ? 'Email a reminder' : 'Email the charge'));
+      acts.push(b('paid', 'Mark paid'), b('form', 'Edit'), b('waive', 'Waive'));
+    }
+    if (!lc.paidAt) acts.push(b('clear', 'Totes came back'));
+    return `<div class="lost-box${lc.paidAt || lc.waivedAt ? ' settled' : ''}">
+      <div class="what"><b>${esc(lostWhat(lc))} not returned · ${esc(lostAmt(lc.paidAmount ?? lc.amount))}</b> ${status}${lc.note ? `<span style="display:block;">${esc(lc.note)}</span>` : ''}</div>
+      <div class="actions">${acts.join('')}</div>
+    </div>${lostFormHtml(r)}`;
+  }
+  async function lostCall(body) {
+    const resp = await fetch('/.netlify/functions/lost-totes', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: $('secret').value.trim(), ...body }) });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(d.error || 'Couldn’t save that. Try again.');
+    return d;
+  }
+  const lostOk = m => { const s = $('status'); s.style.display = 'block'; s.className = 'status ok'; s.textContent = m; };
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-lost]');
+    if (!t) return;
+    const key = t.dataset.key, act = t.dataset.lost;
+    const r = ALL_RENTALS.find(x => x.key === key);
+    if (!r) return;
+    const card = t.closest('.rem');
+    const form = card && card.querySelector(`[data-lost-form="${CSS.escape(key)}"]`);
+    if (act === 'form') { if (form) { form.hidden = false; card.classList.add('open'); form.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } return; }
+    if (act === 'cancelform') { if (form) form.hidden = true; return; }
+    const first = String(r.name || '').split(' ')[0] || 'them';
+    let msg = '';
+    try {
+      if (act === 'save') {
+        const f = new FormData(form);
+        if (!r.lostCharge && !confirm(`Charge ${first} ${lostAmt(f.get('amount'))} for ${lostWhat({ totes: +f.get('totes'), dollies: +f.get('dollies') }) || 'nothing'}? This also takes them out of Inventory.`)) return;
+        t.disabled = true;
+        const d = await lostCall({ action: 'record', key, totes: f.get('totes'), dollies: f.get('dollies'), amount: f.get('amount'), note: f.get('note'), emailNow: f.get('emailNow') === 'on' });
+        msg = (d.emailed ? `Saved and emailed ${first}. Text them the pay link too from the card.` : d.emailError ? `Saved, but the email didn't send: ${d.emailError}` : 'Saved. Text them the pay link from the card.');
+      } else if (act === 'email' || act === 'remind') {
+        t.disabled = true;
+        await lostCall({ action: 'email', key, kind: act === 'remind' ? 'reminder' : 'notice' });
+        msg = `Emailed ${first}.`;
+      } else if (act === 'paid' || act === 'unpaid') {
+        if (act === 'paid' && !confirm(`Mark ${first}'s lost tote charge paid (cash, Venmo or check)?`)) return;
+        t.disabled = true;
+        await lostCall({ action: 'paid', key, paid: act === 'paid' });
+      } else if (act === 'waive' || act === 'unwaive') {
+        let reason = '';
+        if (act === 'waive') { reason = prompt(`Waive ${first}'s lost tote charge? Optional reason:`, ''); if (reason === null) return; }
+        t.disabled = true;
+        await lostCall({ action: 'waive', key, waived: act === 'waive', reason });
+      } else if (act === 'clear') {
+        if (!confirm(`Did ${first}'s totes come back? This removes the charge and puts them back in Inventory.`)) return;
+        t.disabled = true;
+        await lostCall({ action: 'clear', key });
+        msg = 'Removed. They’re back in Inventory.';
+      }
+      await load();
+      if (msg) lostOk(msg);
+    } catch (err) { t.disabled = false; showErr(err.message); }
+  });
+  // Totes and dollies fill in the total from the fees (until it's typed over)
+  document.addEventListener('input', (e) => {
+    const form = e.target.closest('.lost-form');
+    if (!form || !['totes', 'dollies'].includes(e.target.name)) return;
+    const v = lostDefault(form.elements.totes.value, form.elements.dollies.value);
+    if (v) form.elements.amount.value = String(Math.round(v * 100) / 100);
+  });
+
   function marksHtml(r) {
     if (r.cancelled) return '';
     const self = r.serviceType === 'self';

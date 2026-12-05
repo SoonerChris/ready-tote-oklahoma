@@ -94,6 +94,10 @@ function friendlyDate(isoDate) {
 //   followup          3 days after invoicing   -> 4 days after; unpaid, no payment reminder sent yet
 //   emailReminder     5 days after invoicing   -> 30 days after, unpaid; waits 2 days after a
 //                     follow-up text, and clears when either the email or the text reminder is sent
+//   lostNotice        the day lost totes are recorded -> 30 days after; the text with the
+//                     pay link (the email goes out when it's recorded, lost-totes.mjs)
+//   lostReminder      5 days after the first text or email -> 30 days after that; folds in
+//                     the notice if that text was never sent. Both stop once paid or waived.
 //
 // Two days before pickup the address check and the "pickup in 2 days" text
 // would both go to the same person, so that day the address check carries
@@ -128,7 +132,7 @@ export function computeReminders(rentals, reviewLink, sentFlags = {}, paidFlags 
     const v = sentFlags[id]; if (!v) return "";
     const d = new Date(v); return isNaN(d) ? "" : d.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
   };
-  const out = { arrival: [], delivery: [], pickupTomorrow: [], pickup: [], review: [], followup: [], emailReminder: [], addressCheck: [] };
+  const out = { arrival: [], delivery: [], pickupTomorrow: [], pickup: [], review: [], followup: [], emailReminder: [], addressCheck: [], lostNotice: [], lostReminder: [] };
   const open = (due, last) => today >= due && today <= last;
   const timing = (due) => ({ dueDate: due, overdue: today > due });
 
@@ -179,6 +183,21 @@ export function computeReminders(rentals, reviewLink, sentFlags = {}, paidFlags 
           const { message, sms } = paymentReminderMessageFor(r);
           out.emailReminder.push({ ...r, flagId, ...timing(due), message, sms });
         }
+      }
+    }
+
+    // Lost totes (lost-totes.mjs): the text with the pay link, then one
+    // reminder 5 days after the first text or email, until paid or waived
+    const lc = r.lostCharge;
+    if (r.key && lostChargeOpen(lc)) {
+      const rec = okDateOf(lc.recordedAt);
+      const noticeId = "lostNotice:" + r.key, remId = "lostReminder:" + r.key;
+      const contacts = [sentOn(noticeId), okDateOf(lc.emailedAt)].filter(Boolean).sort();
+      const remDue = contacts.length ? shiftDate(contacts[0], LOST_REMINDER_DAYS) : "";
+      if (remDue && !sentFlags[remId] && open(remDue, shiftDate(remDue, 30))) {
+        out.lostReminder.push({ ...r, flagId: remId, ...timing(remDue), address: lostChargeSummary(lc), ...lostChargeMessageFor(r, { reminder: true }) });
+      } else if (rec && !sentFlags[noticeId] && open(rec, shiftDate(rec, 30))) {
+        out.lostNotice.push({ ...r, flagId: noticeId, ...timing(rec), address: lostChargeSummary(lc), ...lostChargeMessageFor(r) });
       }
     }
 
@@ -306,6 +325,56 @@ export function paymentReminderMessageFor(rental) {
   const msg = link
     ? `${hi(first)} Just checking in, your tote rental invoice is still open. Here's your payment link again: ${link} Let me know if you have any questions!`
     : `${hi(first)} Just checking in, your tote rental invoice is still open. Let me know if you'd like me to resend the payment link!`;
+  return { message: msg, sms: smsLink(rental.phone, msg) };
+}
+
+// ---- Lost totes (lost-totes.mjs) ----
+// rental.lostCharge: { totes, dollies, amount, link, ref, note, recordedAt,
+//   emailedAt, reminderEmailedAt, paidAt, paidVia, waivedAt, waiveReason,
+//   inventoryKeys }. Open until paid or waived.
+export const LOST_REMINDER_DAYS = 5;
+export function lostChargeOpen(lc) {
+  return !!(lc && lc.recordedAt && !lc.paidAt && !lc.waivedAt);
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// "3 totes and 1 dolly"
+export function lostChargeSummary(lc) {
+  if (!lc) return "";
+  return [lc.totes ? plural(lc.totes, "tote", "totes") : "", lc.dollies ? plural(lc.dollies, "dolly", "dollies") : ""].filter(Boolean).join(" and ");
+}
+export function lostMoney(n) {
+  const v = Number(n) || 0;
+  return "$" + (Number.isInteger(v) ? String(v) : v.toFixed(2));
+}
+// The Stripe link tagged with the charge's reference, so stripe-webhook.mjs
+// knows the payment is for these lost totes (and not a rental invoice), and
+// with the customer's email filled in. Other links are left as they are.
+export function lostPayLink(rental) {
+  const lc = rental.lostCharge || {};
+  const link = String(lc.link || "");
+  let u;
+  try { u = new URL(link); } catch { return link; }
+  if (!/(^|\.)stripe\.com$/.test(u.hostname)) return link;
+  if (lc.ref) u.searchParams.set("client_reference_id", lc.ref);
+  if (rental.email && !u.searchParams.has("prefilled_email")) u.searchParams.set("prefilled_email", rental.email);
+  return u.toString();
+}
+// The Oklahoma date of an ISO time ("" if none)
+function okDateOf(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+}
+export function lostChargeMessageFor(rental, { reminder = false } = {}) {
+  const lc = rental.lostCharge;
+  if (!lc) return { message: "", sms: "" };
+  const first = (rental.name || "there").split(" ")[0];
+  const what = lostChargeSummary(lc);
+  const link = lostPayLink(rental);
+  const pay = link ? ` You can pay here: ${link}` : "";
+  const msg = reminder
+    ? `${hi(first)} Just a reminder about the ${lostMoney(lc.amount)} for the ${what} that didn't come back.${pay} If they turn up, reply here and we'll come grab them instead!`
+    : `${hi(first)} Thanks again for renting with us! When we checked in your totes, we came up ${what} short. Per our rental terms, missing items are charged at replacement cost, ${lostMoney(lc.amount)} total.${pay} If they turn up, just reply here and we'll come grab them instead!`;
   return { message: msg, sms: smsLink(rental.phone, msg) };
 }
 

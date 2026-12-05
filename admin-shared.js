@@ -329,6 +329,9 @@ function revenueEntries(rentals, paidFlags, basis) {
     if (basis === 'dropoff' || paidOutsideInvoice(r)) date = r.dropoffDate || '';
     else if (paidFlags[r.key]) date = okDay(paidFlags[r.key]);
     if (date) out.push({ date, amount, rental: r });
+    // A paid lost tote charge (lost-totes.mjs) is money in on the day it's paid
+    const lc = r.lostCharge;
+    if (lc && lc.paidAt) out.push({ date: okDay(lc.paidAt), amount: Number(lc.paidAmount ?? lc.amount) || 0, rental: r, lost: true });
   }
   return out;
 }
@@ -365,9 +368,10 @@ function stripeFeeCharges(revenue, paidFlags, paidVia, fees) {
   const pct = Number(fees && fees.pct), fixed = Number(fees && fees.fixed);
   if (!Number.isFinite(pct) || !Number.isFinite(fixed)) return [];
   return revenue
-    .filter(x => !paidOutsideInvoice(x.rental) && paidFlags[x.rental.key] && (paidVia[x.rental.key] || 'stripe') === 'stripe' && x.amount > 0)
+    .filter(x => x.lost ? x.rental.lostCharge.paidVia === 'stripe' && x.amount > 0
+      : !paidOutsideInvoice(x.rental) && paidFlags[x.rental.key] && (paidVia[x.rental.key] || 'stripe') === 'stripe' && x.amount > 0)
     .map(x => ({ date: x.date, amount: round2(x.amount * pct / 100 + fixed), category: 'Stripe fees', vendor: 'Stripe',
-      description: 'Estimated fee on ' + (x.rental.name || 'a payment'), estimated: true, rental: x.rental }));
+      description: 'Estimated fee on ' + (x.rental.name || 'a payment') + (x.lost ? ' (lost totes)' : ''), estimated: true, rental: x.rental }));
 }
 
 // ---- Auth guard ----
