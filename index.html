@@ -134,6 +134,40 @@
     background:var(--ink);
     border-bottom:1px solid var(--line);
   }
+  /* Limited-time special ("special" in packages.json): a gold strip on top
+     of the sticky header, sale prices and "-$10" flags on the packages.
+     All of it stays hidden unless the special is running. */
+  .promo-bar{background:var(--yellow); color:var(--ink);}
+  .promo-inner{
+    display:flex; align-items:center; justify-content:center; gap:10px 14px;
+    padding:8px 44px 8px 16px; position:relative; max-width:1200px; margin:0 auto;
+    font-size:0.92rem; text-align:center; flex-wrap:wrap;
+  }
+  .promo-inner p{margin:0;}
+  .promo-inner svg{width:18px; height:18px; flex:none;}
+  .promo-link{color:var(--ink); font-weight:800; white-space:nowrap; text-underline-offset:3px;}
+  .promo-close{
+    position:absolute; right:6px; top:50%; transform:translateY(-50%);
+    width:36px; height:36px; border:0; background:transparent; color:var(--ink);
+    font-size:1.4rem; line-height:1; cursor:pointer; border-radius:50%;
+  }
+  .promo-close:hover{background:rgba(30,27,24,0.1);}
+  .promo-close:focus-visible{outline:2px solid var(--ink);}
+  @media(max-width:600px){.promo-inner{font-size:0.85rem; padding:7px 42px 7px 12px; gap:2px 10px;} .promo-inner svg{display:none;}}
+  .deal-flag{
+    position:absolute; top:-14px; right:22px; z-index:2;
+    background:var(--ink); color:var(--yellow-2);
+    font-family:'JetBrains Mono', monospace; font-size:0.7rem; letter-spacing:0.08em;
+    padding:6px 12px; border-radius:2px; text-transform:uppercase; white-space:nowrap;
+  }
+  .price-tag .deal-flag{top:-12px; right:-10px;}
+  s.was{font-family:inherit; font-size:0.55em; color:var(--steel); text-decoration-thickness:2px; margin-right:6px; vertical-align:middle;}
+  .price-tag s.was{color:rgba(30,27,24,0.6);}
+  .special-note{
+    margin:12px 0 0; padding:10px 14px; border-radius:10px;
+    background:rgba(201,154,50,0.16); border:1px solid rgba(201,154,50,0.5);
+    font-size:0.9rem; color:var(--ink);
+  }
   .nav-inner{
     display:flex; align-items:center; justify-content:space-between;
     padding:8px 24px;
@@ -693,6 +727,14 @@
 <a href="#main" class="skip-link">Skip to main content</a>
 
 <header>
+  <div class="promo-bar" id="promoBar" hidden>
+    <div class="promo-inner">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="1"/><path d="M3 12h18M12 8v13"/><path d="M12 8c-2-4-6-4-6-1.5S9 8 12 8zm0 0c2-4 6-4 6-1.5S15 8 12 8z"/></svg>
+      <p id="promoText"></p>
+      <a href="#book" class="promo-link">Book now &rarr;</a>
+      <button type="button" class="promo-close" id="promoClose" aria-label="Hide this offer">&times;</button>
+    </div>
+  </div>
   <div class="nav-inner wrap">
     <a href="#" class="logo">
       <img src="images/logo.png?v=20260820" alt="Ready Tote Oklahoma logo" width="401" height="420" decoding="async">
@@ -731,7 +773,7 @@
         <p class="lede">Heavy-duty moving totes, delivered and picked up across the OKC metro and Ada area. No tape, no broken boxes. <em>Tote rental service, not a moving company.</em></p>
         <div class="price-tag">
           <span class="hole"></span>
-          <span class="num">$99</span>
+          <span class="num" data-base-price="99">$99</span>
           <span class="details">20 Totes + Tote Dolly · 2 Weeks · Free Delivery</span>
         </div>
         <div class="cta-row">
@@ -907,7 +949,7 @@
       <div class="price-grid">
         <div class="price-card">
           <div class="plan-name">1 Bedroom</div>
-          <div class="plan-amount">$99</div>
+          <div class="plan-amount" data-base-price="99">$99</div>
           <div class="plan-period">for 2 weeks</div>
           <ul>
             <li>20 clean, durable totes</li>
@@ -915,12 +957,12 @@
             <li>Delivery and pickup</li>
             <li>Cleaned & sanitized after every use</li>
           </ul>
-          <a href="#book" class="btn btn-primary" data-pkg="1 Bedroom — 20 Totes + Dolly — $99">Reserve — $99</a>
+          <a href="#book" class="btn btn-primary" data-pkg="1 Bedroom — 20 Totes + Dolly — $99" data-base-label="Reserve — $">Reserve — $99</a>
         </div>
         <div class="price-card popular">
           <div class="popular-flag">Most Popular</div>
           <div class="plan-name">2–3 Bedrooms</div>
-          <div class="plan-amount">$169</div>
+          <div class="plan-amount" data-base-price="169">$169</div>
           <div class="plan-period">for 2 weeks</div>
           <ul>
             <li>40 clean, durable totes</li>
@@ -928,11 +970,11 @@
             <li>Delivery and pickup</li>
             <li>Cleaned & sanitized after every use</li>
           </ul>
-          <a href="#book" class="btn btn-primary" data-pkg="2–3 Bedrooms — 40 Totes + 2 Dollies — $169">Reserve — $169</a>
+          <a href="#book" class="btn btn-primary" data-pkg="2–3 Bedrooms — 40 Totes + 2 Dollies — $169" data-base-label="Reserve — $">Reserve — $169</a>
         </div>
         <div class="price-card">
           <div class="plan-name">4+ Bedrooms</div>
-          <div class="plan-amount">$219</div>
+          <div class="plan-amount" data-base-price="219">$219</div>
           <div class="plan-period">for 2 weeks</div>
           <ul>
             <li>60 clean, durable totes</li>
@@ -940,7 +982,7 @@
             <li>Delivery and pickup</li>
             <li>Cleaned & sanitized after every use</li>
           </ul>
-          <a href="#book" class="btn btn-primary" data-pkg="4+ Bedrooms — 60 Totes + 3 Dollies — $219">Reserve — $219</a>
+          <a href="#book" class="btn btn-primary" data-pkg="4+ Bedrooms — 60 Totes + 3 Dollies — $219" data-base-label="Reserve — $">Reserve — $219</a>
         </div>
       </div>
       <p class="price-note">Need extra time or extra totes? <a href="#contact" style="text-decoration:underline;">Message us</a> for custom bundles.</p>
@@ -984,6 +1026,7 @@
             <input type="date" name="delivery_date" id="deliveryDate" required>
           </label>
         </div>
+        <p class="special-note" id="specialNote" hidden></p>
         <p class="pickup-line" id="pickupLine">Pickup: <b id="pickupText">2 weeks after delivery</b> <button type="button" class="link-btn" id="pickupChange" aria-controls="pickupRow" aria-expanded="false">Change</button></p>
         <div class="form-grid" id="pickupRow" hidden style="margin-top:12px;">
           <label>Pickup Date
@@ -1266,6 +1309,58 @@
 </footer>
 
 <script>
+  // Limited-time special: "special" in packages.json (label, amount, ends).
+  // Shows the gold strip, sale prices and a note on the booking form while
+  // it runs (through "ends", Oklahoma time). The discount itself is taken
+  // off the invoice: booking requests sent while it runs are marked by the
+  // server (submission-created.mjs), so the package names don't change.
+  (function () {
+    fetch('/packages.json').then(r => r.json()).then(d => {
+      const sp = d.special, amount = Number(sp && sp.amount);
+      if (!sp || !(amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(sp.ends || ''))) return;
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+      if ((sp.starts && today < sp.starts) || today > sp.ends) return;
+      const label = String(sp.label || 'Special');
+      const ends = new Date(sp.ends + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+      const off = '$' + amount;
+      const flag = () => { const f = document.createElement('span'); f.className = 'deal-flag'; f.textContent = label.replace(/\s*special$/i, '') + ' \u2212' + off; return f; };
+
+      // Sale prices: "$99" -> struck-through $99, then $89
+      document.querySelectorAll('[data-base-price]').forEach(el => {
+        const base = Number(el.dataset.basePrice);
+        el.textContent = '';
+        const was = document.createElement('s'); was.className = 'was'; was.textContent = '$' + base;
+        el.append(was, '$' + (base - amount));
+        el.setAttribute('aria-label', `$${base - amount}, was $${base}`);
+        const box = el.closest('.price-card, .price-tag');
+        if (box && !box.querySelector('.deal-flag')) box.appendChild(flag());
+      });
+      document.querySelectorAll('[data-base-label]').forEach(a => {
+        const base = Number(String(a.dataset.pkg || '').replace(/^.*\$/, ''));
+        if (base) a.textContent = a.dataset.baseLabel + (base - amount);
+      });
+
+      const note = document.getElementById('specialNote');
+      note.textContent = '';
+      const b = document.createElement('b'); b.textContent = label + ':';
+      note.append(b, ` ${off} off any package, taken off your invoice. No code needed. Book by ${ends}.`);
+      note.hidden = false;
+
+      // The strip: closing it hides it for the rest of this visit
+      let closed = false;
+      try { closed = sessionStorage.getItem('promoClosed') === sp.ends; } catch (e) {}
+      if (closed) return;
+      const text = document.getElementById('promoText');
+      const b2 = document.createElement('b'); b2.textContent = label + ':';
+      text.append(b2, ` ${off} off any package. Book by ${ends}.`);
+      document.getElementById('promoBar').hidden = false;
+      document.getElementById('promoClose').addEventListener('click', () => {
+        document.getElementById('promoBar').hidden = true;
+        try { sessionStorage.setItem('promoClosed', sp.ends); } catch (e) {}
+      });
+    }).catch(() => {});
+  })();
+
   // Google Reviews loader
   fetch('/.netlify/functions/google-reviews')
     .then(r => r.json())

@@ -217,7 +217,15 @@
   let ALL_RENTALS = [], REM = {}, LOST_SET = {};
   // Package Stripe links and what each charges, for the price check on edit
   let PKG_LINKS = {};
-  fetch('packages.json').then(r => r.json()).then(d => { for (const p of d.packages || []) if (p.stripeUrl) PKG_LINKS[p.stripeUrl] = p.price; }).catch(() => {});
+  fetch('packages.json').then(r => r.json()).then(d => {
+    const off = Number(d.special && d.special.amount) || 0;
+    for (const p of d.packages || []) {
+      if (p.stripeUrl) PKG_LINKS[p.stripeUrl] = p.price;
+      // Special links charge the package price minus the special
+      const base = parseFloat(String(p.price || '').replace(/[^0-9.]/g, ''));
+      if (p.specialStripeUrl && off && Number.isFinite(base)) PKG_LINKS[p.specialStripeUrl] = String(base - off);
+    }
+  }).catch(() => {});
   const money = v => { const n = parseFloat(String(v || '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) ? n : null; };
   let FILTER = 'all', SEARCH = '', SHOW_PAST = false;
   // ?q=Name opens the list searched for that name (links from Inventory's day breakdown)

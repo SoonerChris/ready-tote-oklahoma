@@ -63,8 +63,8 @@ async function tryAutoInvoice(store, key) {
   // Re-read and claim it, so a double tap can't send two invoices
   const req = await store.get(key, { type: "json" });
   if (!req || req.status !== "confirmed" || req.invoiceRentalKey || req.autoInvoiceStartedAt) return { invoiced: false, reasons: ["already being invoiced"] };
-  const [packages, availability, rentals] = await Promise.all([loadPackages(), computeAvailability(), listRentals()]);
-  const plan = autoInvoicePlan(req, packages, { availability, rentals });
+  const [{ packages, special }, availability, rentals] = await Promise.all([loadPackages(), computeAvailability(), listRentals()]);
+  const plan = autoInvoicePlan(req, packages, { availability, rentals, special });
   if (!plan.ok) {
     await store.setJSON(key, { ...req, autoInvoiceSkipped: plan.reasons });
     return { invoiced: false, reasons: plan.reasons };

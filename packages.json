@@ -32,5 +32,11 @@
       "dollyCount": 3,
       "stripeUrl": "https://buy.stripe.com/fZufZh1Jb4flbkd5vS4ko0j"
     }
-  ]
+  ],
+  "special": {
+    "label": "Holiday special",
+    "amount": 10,
+    "ends": "2027-01-15",
+    "_help": "$X off any package. Shows on the website and comes off every booking request sent through the 'ends' date (Oklahoma time), then switches itself off. To stop it early, set 'ends' to yesterday. For automatic invoices, give each package a 'specialStripeUrl': a Stripe payment link for its price minus the amount."
+  }
 }

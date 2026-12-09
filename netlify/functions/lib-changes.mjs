@@ -26,6 +26,7 @@ const VIEWS = {
     "Delivery date": r.deliveryDate, "Delivery time": r.deliveryWindow,
     "Pickup date": r.pickupDate, "Pickup time": r.pickupWindow,
     "Package": r.package,
+    "Special": r.special ? `${r.special.label} −$${r.special.amount}` : "",
   }),
   rental: (r) => ({
     "Name": r.name, "Phone": r.phone, "Email": r.email,

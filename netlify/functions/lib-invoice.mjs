@@ -195,11 +195,13 @@ const timeFor = (w) => { const m = String(w || "").toLowerCase().match(/morning|
 const shift = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const okToday = (at = new Date()) => at.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 
-// The package list the booking form and Send Invoice page use (packages.json)
+// The package list the booking form and Send Invoice page use, and the
+// running special if any (packages.json): { packages, special }
 export async function loadPackages() {
   const resp = await fetch(`${SITE_URL}/packages.json`, { headers: { "Cache-Control": "no-cache" } });
   if (!resp.ok) throw new Error("packages.json " + resp.status);
-  return (await resp.json()).packages || [];
+  const data = await resp.json();
+  return { packages: data.packages || [], special: data.special || null };
 }
 
 // Rush rule shared with the site: delivery less than 24 hours after the
@@ -225,7 +227,10 @@ function chicagoTime(date, time) {
 // { ok: false, reasons: [...] } in plain words for the admin alert.
 // availability: computeAvailability() output (the request already holds its
 // totes there); rentals: existing rentals, for the duplicate check.
-export function autoInvoicePlan(req, packages, { availability = null, rentals = [], now = new Date() } = {}) {
+// special: "special" from packages.json. A request booked during it
+// (req.special) is invoiced with the package's specialStripeUrl, which
+// charges the package price minus special.amount; no such link, no auto.
+export function autoInvoicePlan(req, packages, { availability = null, rentals = [], now = new Date(), special = null } = {}) {
   const reasons = [];
   const text = String(req.package || "");
   const pkg = packages.find((p) => p.name && text.toLowerCase().includes(p.name.toLowerCase()));
@@ -233,6 +238,13 @@ export function autoInvoicePlan(req, packages, { availability = null, rentals = 
   else if (!pkg.stripeUrl) reasons.push("package has no Stripe link");
   else if (pkg.price && /\$\d/.test(text) && !text.includes(pkg.price)) reasons.push("price on the request doesn't match the package");
   if (req.promoCode) reasons.push(`promo code ${req.promoCode}`);
+  const off = req.special ? Number(req.special.amount) || 0 : 0;
+  const base = pkg ? parseFloat(String(pkg.price || "").replace(/[^0-9.]/g, "")) : NaN;
+  if (off && pkg) {
+    const label = req.special.label || "special";
+    if (!pkg.specialStripeUrl) reasons.push(`${label}: needs a Stripe link for $${base - off}`);
+    else if (Number(special && special.amount) !== off) reasons.push(`${label}: the request has $${off} off but the special's Stripe links are for $${Number(special && special.amount) || 0} off`);
+  }
   if (req.isMilitary) reasons.push("military discount (check the ID)");
   if (!req.email) reasons.push("no email");
   if (!req.name || !req.phone) reasons.push("missing name or phone");
@@ -267,8 +279,10 @@ export function autoInvoicePlan(req, packages, { availability = null, rentals = 
     ok: true,
     invoice: {
       name: req.name, email: req.email, phone: req.phone,
-      package: pkg.name, duration: pkg.duration || "2 Weeks", price: pkg.price,
-      toteCount: pkg.toteCount, dollyCount: pkg.dollyCount, stripeUrl: pkg.stripeUrl,
+      package: pkg.name, duration: pkg.duration || "2 Weeks",
+      price: off ? `$${base - off}` : pkg.price,
+      ...(off ? { lineItems: [{ label: "Package price", amount: base }, { label: req.special.label || "Special", amount: -off }] } : {}),
+      toteCount: pkg.toteCount, dollyCount: pkg.dollyCount, stripeUrl: off ? pkg.specialStripeUrl : pkg.stripeUrl,
       dropoffDate: req.deliveryDate, dropoffTime, pickupDate: req.pickupDate, pickupTime,
       serviceType: self ? "self" : "delivery",
       dropoffAddress: self ? "Customer pickup" : address,
