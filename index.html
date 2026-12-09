@@ -1416,12 +1416,13 @@
         document.getElementById('book').scrollIntoView({ behavior: 'smooth' });
       });
 
-      // A few seconds in, unless they're already filling in the form
+      // Under a second in (once the page has drawn), unless they're
+      // already filling in the form
       setTimeout(() => {
         const form = document.getElementById('bookingForm');
         const busy = form && (form.contains(document.activeElement) || form.hidden);
         if (!busy && !document.querySelector('dialog[open]')) pop.showModal();
-      }, 4000);
+      }, 800);
     }).catch(() => {});
   })();
 
