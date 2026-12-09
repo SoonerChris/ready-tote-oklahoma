@@ -35,8 +35,9 @@
   ],
   "special": {
     "label": "Holiday special",
+    "code": "HOLIDAY10",
     "amount": 10,
     "ends": "2027-01-15",
-    "_help": "$X off any package. Shows on the website and comes off every booking request sent through the 'ends' date (Oklahoma time), then switches itself off. To stop it early, set 'ends' to yesterday. For automatic invoices, give each package a 'specialStripeUrl': a Stripe payment link for its price minus the amount."
+    "_help": "$X off any package for customers who enter 'code' as their promo code. A holiday popup on the website shows the code, and booking requests that use it through the 'ends' date (Oklahoma time) get the discount. It all switches off by itself after that. To stop early, set 'ends' to yesterday. Leave 'code' empty to give it to every booking instead. For automatic invoices, give each package a 'specialStripeUrl': a Stripe payment link for its price minus the amount."
   }
 }

@@ -134,40 +134,6 @@
     background:var(--ink);
     border-bottom:1px solid var(--line);
   }
-  /* Limited-time special ("special" in packages.json): a gold strip on top
-     of the sticky header, sale prices and "-$10" flags on the packages.
-     All of it stays hidden unless the special is running. */
-  .promo-bar{background:var(--yellow); color:var(--ink);}
-  .promo-inner{
-    display:flex; align-items:center; justify-content:center; gap:10px 14px;
-    padding:8px 44px 8px 16px; position:relative; max-width:1200px; margin:0 auto;
-    font-size:0.92rem; text-align:center; flex-wrap:wrap;
-  }
-  .promo-inner p{margin:0;}
-  .promo-inner svg{width:18px; height:18px; flex:none;}
-  .promo-link{color:var(--ink); font-weight:800; white-space:nowrap; text-underline-offset:3px;}
-  .promo-close{
-    position:absolute; right:6px; top:50%; transform:translateY(-50%);
-    width:36px; height:36px; border:0; background:transparent; color:var(--ink);
-    font-size:1.4rem; line-height:1; cursor:pointer; border-radius:50%;
-  }
-  .promo-close:hover{background:rgba(30,27,24,0.1);}
-  .promo-close:focus-visible{outline:2px solid var(--ink);}
-  @media(max-width:600px){.promo-inner{font-size:0.85rem; padding:7px 42px 7px 12px; gap:2px 10px;} .promo-inner svg{display:none;}}
-  .deal-flag{
-    position:absolute; top:-14px; right:22px; z-index:2;
-    background:var(--ink); color:var(--yellow-2);
-    font-family:'JetBrains Mono', monospace; font-size:0.7rem; letter-spacing:0.08em;
-    padding:6px 12px; border-radius:2px; text-transform:uppercase; white-space:nowrap;
-  }
-  .price-tag .deal-flag{top:-12px; right:-10px;}
-  s.was{font-family:inherit; font-size:0.55em; color:var(--steel); text-decoration-thickness:2px; margin-right:6px; vertical-align:middle;}
-  .price-tag s.was{color:rgba(30,27,24,0.6);}
-  .special-note{
-    margin:12px 0 0; padding:10px 14px; border-radius:10px;
-    background:rgba(201,154,50,0.16); border:1px solid rgba(201,154,50,0.5);
-    font-size:0.9rem; color:var(--ink);
-  }
   .nav-inner{
     display:flex; align-items:center; justify-content:space-between;
     padding:8px 24px;
@@ -529,6 +495,59 @@
   .pickup-line{margin:10px 0 0; font-size:0.9rem; color:var(--steel);}
   .pickup-line b{color:var(--ink); font-weight:600;}
   .pickup-line .link-btn{margin-left:8px;}
+  /* Holiday special popup ("special" in packages.json). Shown once per
+     browser while the special runs; the booking form keeps a note with
+     the code after it's closed. */
+  .holiday-pop{
+    border:0; padding:0; border-radius:20px; width:min(420px, calc(100vw - 32px)); max-height:calc(100dvh - 32px);
+    background:var(--cream); color:var(--ink); overflow:auto;
+    box-shadow:0 30px 80px -20px rgba(0,0,0,0.65);
+  }
+  .holiday-pop:focus{outline:none;}
+  .holiday-pop::backdrop{background:rgba(20,18,16,0.62);}
+  .holiday-pop[open]{animation:hpIn 0.28s ease-out;}
+  @keyframes hpIn{from{opacity:0; transform:translateY(14px) scale(0.97);} to{opacity:1; transform:none;}}
+  .hp-top{
+    position:relative; overflow:hidden; text-align:center; color:var(--white);
+    background:radial-gradient(120% 90% at 50% 0%, #2A5A44 0%, #1B3D2E 60%, #132C21 100%);
+    padding:58px 24px 26px;
+  }
+  .hp-flake{position:absolute; color:var(--yellow-2); opacity:0.35; animation:hpFall 9s linear infinite;}
+  .hp-flake svg{width:100%; height:100%; display:block;}
+  @keyframes hpFall{from{transform:translateY(-14px) rotate(0);} to{transform:translateY(14px) rotate(90deg);}}
+  @media(prefers-reduced-motion:reduce){.hp-flake, .holiday-pop[open]{animation:none;}}
+  .hp-ornament{position:absolute; top:0; left:50%; transform:translateX(-50%); width:34px; color:var(--yellow-2);}
+  .hp-ornament svg{display:block; width:100%; height:auto;}
+  .hp-eyebrow{font-family:'JetBrains Mono', monospace; font-size:0.72rem; letter-spacing:0.14em; text-transform:uppercase; color:var(--yellow-2); margin:0 0 6px;}
+  .hp-title{font-family:'Archivo Black', sans-serif; font-size:2.6rem; line-height:1; margin:0; color:var(--yellow-2);}
+  .hp-title span{display:block; font-size:1.15rem; color:var(--white); margin-top:8px; letter-spacing:0.02em;}
+  .hp-lede{margin:12px 0 0; font-size:0.95rem; color:rgba(255,255,255,0.82);}
+  .hp-ribbon{height:8px; background:repeating-linear-gradient(135deg, var(--crate-red) 0 10px, var(--white) 10px 20px);}
+  .hp-body{padding:22px 24px 20px; text-align:center;}
+  .hp-body p{margin:0;}
+  .hp-label{font-size:0.9rem; color:var(--steel);}
+  .hp-code{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    margin:10px 0 16px; padding:10px 10px 10px 18px; border:2px dashed var(--yellow); border-radius:12px; background:var(--white);
+  }
+  .hp-code b{font-family:'JetBrains Mono', monospace; font-size:1.35rem; letter-spacing:0.08em;}
+  .hp-copy{font:inherit; font-weight:700; font-size:0.85rem; border:1px solid var(--line-dark); background:var(--cream); color:var(--ink); border-radius:8px; padding:8px 12px; cursor:pointer; min-width:74px;}
+  .hp-copy:hover{border-color:var(--ink);}
+  .hp-body .btn{width:100%; justify-content:center;}
+  .hp-fine{margin-top:12px !important; font-size:0.8rem; color:var(--steel);}
+  .hp-no{all:unset; cursor:pointer; margin-top:10px; font-size:0.85rem; color:var(--steel); text-decoration:underline; text-underline-offset:3px;}
+  .hp-no:focus-visible, .hp-close:focus-visible, .hp-copy:focus-visible{outline:2px solid var(--yellow); outline-offset:2px;}
+  .hp-close{
+    position:absolute; top:8px; right:8px; width:40px; height:40px; border:0; border-radius:50%;
+    background:rgba(255,255,255,0.1); color:var(--white); font-size:1.5rem; line-height:1; cursor:pointer;
+  }
+  .hp-close:hover{background:rgba(255,255,255,0.2);}
+  .special-note{
+    margin:12px 0 0; padding:10px 14px; border-radius:10px;
+    background:rgba(201,154,50,0.16); border:1px solid rgba(201,154,50,0.5);
+    font-size:0.9rem; color:var(--ink);
+  }
+  .special-note .link-btn{margin-left:6px;}
   .link-btn{all:unset; cursor:pointer; font-weight:600; color:var(--ink); text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--yellow);}
   .link-btn:focus-visible{outline:2px solid var(--yellow); outline-offset:2px;}
   .rush-note{color:var(--steel); font-size:0.8rem; margin:8px 0 0;}
@@ -727,14 +746,6 @@
 <a href="#main" class="skip-link">Skip to main content</a>
 
 <header>
-  <div class="promo-bar" id="promoBar" hidden>
-    <div class="promo-inner">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="1"/><path d="M3 12h18M12 8v13"/><path d="M12 8c-2-4-6-4-6-1.5S9 8 12 8zm0 0c2-4 6-4 6-1.5S15 8 12 8z"/></svg>
-      <p id="promoText"></p>
-      <a href="#book" class="promo-link">Book now &rarr;</a>
-      <button type="button" class="promo-close" id="promoClose" aria-label="Hide this offer">&times;</button>
-    </div>
-  </div>
   <div class="nav-inner wrap">
     <a href="#" class="logo">
       <img src="images/logo.png?v=20260820" alt="Ready Tote Oklahoma logo" width="401" height="420" decoding="async">
@@ -773,7 +784,7 @@
         <p class="lede">Heavy-duty moving totes, delivered and picked up across the OKC metro and Ada area. No tape, no broken boxes. <em>Tote rental service, not a moving company.</em></p>
         <div class="price-tag">
           <span class="hole"></span>
-          <span class="num" data-base-price="99">$99</span>
+          <span class="num">$99</span>
           <span class="details">20 Totes + Tote Dolly · 2 Weeks · Free Delivery</span>
         </div>
         <div class="cta-row">
@@ -949,7 +960,7 @@
       <div class="price-grid">
         <div class="price-card">
           <div class="plan-name">1 Bedroom</div>
-          <div class="plan-amount" data-base-price="99">$99</div>
+          <div class="plan-amount">$99</div>
           <div class="plan-period">for 2 weeks</div>
           <ul>
             <li>20 clean, durable totes</li>
@@ -957,12 +968,12 @@
             <li>Delivery and pickup</li>
             <li>Cleaned & sanitized after every use</li>
           </ul>
-          <a href="#book" class="btn btn-primary" data-pkg="1 Bedroom — 20 Totes + Dolly — $99" data-base-label="Reserve — $">Reserve — $99</a>
+          <a href="#book" class="btn btn-primary" data-pkg="1 Bedroom — 20 Totes + Dolly — $99">Reserve — $99</a>
         </div>
         <div class="price-card popular">
           <div class="popular-flag">Most Popular</div>
           <div class="plan-name">2–3 Bedrooms</div>
-          <div class="plan-amount" data-base-price="169">$169</div>
+          <div class="plan-amount">$169</div>
           <div class="plan-period">for 2 weeks</div>
           <ul>
             <li>40 clean, durable totes</li>
@@ -970,11 +981,11 @@
             <li>Delivery and pickup</li>
             <li>Cleaned & sanitized after every use</li>
           </ul>
-          <a href="#book" class="btn btn-primary" data-pkg="2–3 Bedrooms — 40 Totes + 2 Dollies — $169" data-base-label="Reserve — $">Reserve — $169</a>
+          <a href="#book" class="btn btn-primary" data-pkg="2–3 Bedrooms — 40 Totes + 2 Dollies — $169">Reserve — $169</a>
         </div>
         <div class="price-card">
           <div class="plan-name">4+ Bedrooms</div>
-          <div class="plan-amount" data-base-price="219">$219</div>
+          <div class="plan-amount">$219</div>
           <div class="plan-period">for 2 weeks</div>
           <ul>
             <li>60 clean, durable totes</li>
@@ -982,7 +993,7 @@
             <li>Delivery and pickup</li>
             <li>Cleaned & sanitized after every use</li>
           </ul>
-          <a href="#book" class="btn btn-primary" data-pkg="4+ Bedrooms — 60 Totes + 3 Dollies — $219" data-base-label="Reserve — $">Reserve — $219</a>
+          <a href="#book" class="btn btn-primary" data-pkg="4+ Bedrooms — 60 Totes + 3 Dollies — $219">Reserve — $219</a>
         </div>
       </div>
       <p class="price-note">Need extra time or extra totes? <a href="#contact" style="text-decoration:underline;">Message us</a> for custom bundles.</p>
@@ -1278,6 +1289,27 @@
 
 </main>
 
+<dialog class="holiday-pop" id="holidayPop" aria-labelledby="hpTitle" tabindex="-1" autofocus>
+  <div class="hp-top">
+    <span class="hp-flake" style="left:8%; top:18px; width:18px; height:18px; animation-delay:-1s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/></svg></span><span class="hp-flake" style="left:22%; top:92px; width:12px; height:12px; animation-delay:-4s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/></svg></span><span class="hp-flake" style="left:78%; top:24px; width:16px; height:16px; animation-delay:-2s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/></svg></span><span class="hp-flake" style="left:90%; top:100px; width:12px; height:12px; animation-delay:-6s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/></svg></span><span class="hp-flake" style="left:64%; top:140px; width:10px; height:10px; animation-delay:-3s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/></svg></span><span class="hp-flake" style="left:14%; top:150px; width:14px; height:14px; animation-delay:-7s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/></svg></span>
+    <span class="hp-ornament" aria-hidden="true"><svg viewBox="0 0 34 64" fill="none"><line x1="17" y1="0" x2="17" y2="22" stroke="currentColor" stroke-width="1.5"/><rect x="12" y="20" width="10" height="7" rx="1.5" fill="currentColor"/><circle cx="17" cy="44" r="16" fill="currentColor"/><path d="M3 40c9 4 19 4 28 0M2.5 48c9 4 20 4 29 0" stroke="#1B3D2E" stroke-width="2" opacity="0.35"/></svg></span>
+    <button type="button" class="hp-close" id="hpClose" aria-label="Close">&times;</button>
+    <p class="hp-eyebrow" id="hpEyebrow">Holiday special</p>
+    <h2 class="hp-title" id="hpTitle">$10 off<span>any tote package</span></h2>
+    <p class="hp-lede">Moving over the holidays? We'll make it a little merrier.</p>
+  </div>
+  <div class="hp-ribbon" aria-hidden="true"></div>
+  <div class="hp-body">
+    <div id="hpCodeWrap">
+      <p class="hp-label">Use this code when you book:</p>
+      <div class="hp-code"><b id="hpCode">HOLIDAY10</b><button type="button" class="hp-copy" id="hpCopy">Copy</button></div>
+    </div>
+    <a href="#book" class="btn btn-primary" id="hpBook">Book with this code</a>
+    <p class="hp-fine" id="hpFine"></p>
+    <button type="button" class="hp-no" id="hpNo">No thanks</button>
+  </div>
+</dialog>
+
 <footer>
   <div class="wrap">
     <div class="footer-top">
@@ -1309,55 +1341,87 @@
 </footer>
 
 <script>
-  // Limited-time special: "special" in packages.json (label, amount, ends).
-  // Shows the gold strip, sale prices and a note on the booking form while
-  // it runs (through "ends", Oklahoma time). The discount itself is taken
-  // off the invoice: booking requests sent while it runs are marked by the
-  // server (submission-created.mjs), so the package names don't change.
+  // Holiday special popup: "special" in packages.json (label, code, amount,
+  // ends). While it runs (through "ends", Oklahoma time) a popup shows the
+  // code once per browser, and the booking form keeps a note with a "Use
+  // code" button. The customer's promo code goes in with the request, and
+  // the server gives the discount when it matches (submission-created.mjs).
   (function () {
+    const pop = document.getElementById('holidayPop');
     fetch('/packages.json').then(r => r.json()).then(d => {
       const sp = d.special, amount = Number(sp && sp.amount);
       if (!sp || !(amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(sp.ends || ''))) return;
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
       if ((sp.starts && today < sp.starts) || today > sp.ends) return;
       const label = String(sp.label || 'Special');
+      const code = String(sp.code || '').trim().toUpperCase();
       const ends = new Date(sp.ends + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
       const off = '$' + amount;
-      const flag = () => { const f = document.createElement('span'); f.className = 'deal-flag'; f.textContent = label.replace(/\s*special$/i, '') + ' \u2212' + off; return f; };
 
-      // Sale prices: "$99" -> struck-through $99, then $89
-      document.querySelectorAll('[data-base-price]').forEach(el => {
-        const base = Number(el.dataset.basePrice);
-        el.textContent = '';
-        const was = document.createElement('s'); was.className = 'was'; was.textContent = '$' + base;
-        el.append(was, '$' + (base - amount));
-        el.setAttribute('aria-label', `$${base - amount}, was $${base}`);
-        const box = el.closest('.price-card, .price-tag');
-        if (box && !box.querySelector('.deal-flag')) box.appendChild(flag());
-      });
-      document.querySelectorAll('[data-base-label]').forEach(a => {
-        const base = Number(String(a.dataset.pkg || '').replace(/^.*\$/, ''));
-        if (base) a.textContent = a.dataset.baseLabel + (base - amount);
-      });
+      // Put the code in the booking form's Promo code box (and open that box)
+      const useCode = () => {
+        const input = document.querySelector('#bookingForm input[name="promo_code"]');
+        if (!input || !code) return;
+        input.value = code;
+        const box = document.getElementById('extraBox');
+        if (box && box.hidden) {
+          box.hidden = false;
+          const btn = document.querySelector('[data-open="extraBox"]');
+          if (btn) btn.setAttribute('aria-expanded', 'true');
+        }
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
 
+      // Booking form note
       const note = document.getElementById('specialNote');
-      note.textContent = '';
       const b = document.createElement('b'); b.textContent = label + ':';
-      note.append(b, ` ${off} off any package, taken off your invoice. No code needed. Book by ${ends}.`);
+      if (code) {
+        const c = document.createElement('b'); c.textContent = code;
+        note.append(b, ' code ', c, ` takes ${off} off any package, through ${ends}.`);
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'link-btn'; btn.textContent = 'Use code';
+        btn.addEventListener('click', () => { useCode(); btn.textContent = 'Added \u2713'; });
+        note.appendChild(btn);
+      } else {
+        note.append(b, ` ${off} off any package, taken off your invoice. No code needed. Book by ${ends}.`);
+      }
       note.hidden = false;
 
-      // The strip: closing it hides it for the rest of this visit
-      let closed = false;
-      try { closed = sessionStorage.getItem('promoClosed') === sp.ends; } catch (e) {}
-      if (closed) return;
-      const text = document.getElementById('promoText');
-      const b2 = document.createElement('b'); b2.textContent = label + ':';
-      text.append(b2, ` ${off} off any package. Book by ${ends}.`);
-      document.getElementById('promoBar').hidden = false;
-      document.getElementById('promoClose').addEventListener('click', () => {
-        document.getElementById('promoBar').hidden = true;
-        try { sessionStorage.setItem('promoClosed', sp.ends); } catch (e) {}
+      // The popup: once per browser for this special
+      if (!pop || typeof pop.showModal !== 'function') return;
+      const seenKey = 'holidayPopSeen', seenVal = code + '|' + sp.ends;
+      try { if (localStorage.getItem(seenKey) === seenVal) return; } catch (e) {}
+      document.getElementById('hpEyebrow').textContent = label;
+      document.getElementById('hpTitle').firstChild.textContent = off + ' off';
+      document.getElementById('hpFine').textContent = code
+        ? `Good through ${ends}. It goes in the Promo code box on the booking form, and comes off your invoice.`
+        : `Good through ${ends}. No code needed, it comes off your invoice.`;
+      if (code) document.getElementById('hpCode').textContent = code;
+      else { document.getElementById('hpCodeWrap').hidden = true; document.getElementById('hpBook').textContent = 'Book now'; }
+
+      const close = () => { if (pop.open) pop.close(); };
+      pop.addEventListener('close', () => { try { localStorage.setItem(seenKey, seenVal); } catch (e) {} });
+      document.getElementById('hpClose').addEventListener('click', close);
+      document.getElementById('hpNo').addEventListener('click', close);
+      pop.addEventListener('click', e => { if (e.target === pop) close(); });   // tap outside
+      document.getElementById('hpCopy').addEventListener('click', async e => {
+        const btn = e.currentTarget;
+        try { await navigator.clipboard.writeText(code); btn.textContent = 'Copied!'; }
+        catch (err) { const r = document.createRange(); r.selectNodeContents(document.getElementById('hpCode')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); btn.textContent = 'Selected'; }
       });
+      document.getElementById('hpBook').addEventListener('click', e => {
+        e.preventDefault();
+        close();
+        useCode();
+        document.getElementById('book').scrollIntoView({ behavior: 'smooth' });
+      });
+
+      // A few seconds in, unless they're already filling in the form
+      setTimeout(() => {
+        const form = document.getElementById('bookingForm');
+        const busy = form && (form.contains(document.activeElement) || form.hidden);
+        if (!busy && !document.querySelector('dialog[open]')) pop.showModal();
+      }, 4000);
     }).catch(() => {});
   })();
 

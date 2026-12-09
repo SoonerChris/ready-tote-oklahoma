@@ -10,6 +10,7 @@ import { getRecipients } from "./lib-recipients.mjs";
 import { getStore } from "@netlify/blobs";
 import { rentalToICSAttachments } from "./lib-reminders.mjs";
 import { emailLayout, heading, pill, detailsCard, button, contactLine, cleanLineItems, lineItemRows, callout, htmlToText, SITE_URL } from "./lib-email.mjs";
+import { isSpecialCode } from "./lib-special.mjs";
 
 const FROM_FALLBACK = "Ready Tote Oklahoma <booking@readytoteokc.com>";
 const OWNER_EMAIL = "readytoteok@gmail.com";
@@ -237,7 +238,8 @@ export function autoInvoicePlan(req, packages, { availability = null, rentals = 
   if (!pkg) reasons.push("package isn't a standard one");
   else if (!pkg.stripeUrl) reasons.push("package has no Stripe link");
   else if (pkg.price && /\$\d/.test(text) && !text.includes(pkg.price)) reasons.push("price on the request doesn't match the package");
-  if (req.promoCode) reasons.push(`promo code ${req.promoCode}`);
+  // The special's own code is already worked out below; any other code needs checking
+  if (req.promoCode && !isSpecialCode(req)) reasons.push(`promo code ${req.promoCode}`);
   const off = req.special ? Number(req.special.amount) || 0 : 0;
   const base = pkg ? parseFloat(String(pkg.price || "").replace(/[^0-9.]/g, "")) : NaN;
   if (off && pkg) {

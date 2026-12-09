@@ -76,7 +76,8 @@ export default async (request) => {
     else if (body.special && typeof body.special === "object") {
       const amount = Number(body.special.amount);
       if (!(amount > 0 && amount <= 500)) return new Response("Invalid special amount", { status: 400 });
-      updated.special = { label: String(body.special.label || "Special").slice(0, 60), amount };
+      const code = String(body.special.code || "").trim().toUpperCase().slice(0, 40);
+      updated.special = { label: String(body.special.label || "Special").slice(0, 60), amount, ...(code ? { code } : {}) };
     }
 
     switch (body.action) {

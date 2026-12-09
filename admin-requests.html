@@ -327,8 +327,8 @@
         ${OPEN_STATUSES.includes(r.status) ? `<div class="avail-row"><span class="lbl">Stock</span><span class="avail-list">${requestAvailability(r)}</span></div>` : ''}
         <div><span class="lbl">Phone</span>${r.phone ? `<a href="tel:${escAttr(phoneDigits)}">${esc(fmtPhone(r.phone))}</a>` : 'Not given'}</div>
         <div><span class="lbl">Email</span>${r.email ? `<a href="mailto:${escAttr(r.email)}">${esc(r.email)}</a>` : 'Not given'}</div>
-        ${r.special ? `<div><span class="lbl">Special</span><b>\u2212$${esc(r.special.amount)}</b> <span class="muted">${esc(r.special.label)}, comes off the invoice</span></div>` : ''}
-        ${r.promoCode ? `<div><span class="lbl">Promo</span><b>${esc(r.promoCode)}</b> <span class="muted">check it's valid before invoicing</span></div>` : ''}
+        ${r.special ? `<div><span class="lbl">Special</span><b>\u2212$${esc(r.special.amount)}</b> <span class="muted">${esc(r.special.label)}${r.special.code ? ` (code ${esc(r.special.code)})` : ''}, comes off the invoice</span></div>` : ''}
+        ${r.promoCode && !isSpecialCode(r) ? `<div><span class="lbl">Promo</span><b>${esc(r.promoCode)}</b> <span class="muted">check it's valid before invoicing</span></div>` : ''}
         ${r.howHeard ? `<div><span class="lbl">Heard via</span>${esc(r.howHeard)}</div>` : ''}
         ${r.reviewNotes ? `<div><span class="lbl">Notes</span>${esc(r.reviewNotes)}</div>` : ''}
         ${r.status === 'declined' && r.declineReason ? `<div><span class="lbl">Declined</span>${esc(r.declineReason)}</div>` : ''}
@@ -523,7 +523,7 @@
     });
     card.querySelector('[data-toggle-special]')?.addEventListener('click', () => {
       if (r.special) patch(r.key, { special: null }, 'Special removed.');
-      else if (SPECIAL) patch(r.key, { special: { label: SPECIAL.label, amount: SPECIAL.amount } }, `${SPECIAL.label} added.`);
+      else if (SPECIAL) patch(r.key, { special: { label: SPECIAL.label, amount: SPECIAL.amount, code: SPECIAL.code } }, `${SPECIAL.label} added.`);
     });
     card.querySelector('[data-add-id]')?.addEventListener('click', () => triggerIdCapture(r.militaryIdKey));
     card.querySelector('[data-view-id]')?.addEventListener('click', () => viewIdPhoto(r.militaryIdKey));
@@ -763,7 +763,7 @@
     // Outside the free area: say the charge before they confirm (a quote is texted separately)
     const d = r.serviceType !== 'self' && r.distance;
     const mileNote = d && d.zone === 'outside' && d.fee ? ` Your address is ${d.miles} miles out, past our free 30-mile area, so a $${d.fee} mileage charge applies.` : '';
-    const specialNote = r.special ? ` Good news: the ${String(r.special.label).toLowerCase()} takes $${r.special.amount} off your package.` : '';
+    const specialNote = r.special ? ` Good news: ${r.special.code ? `code ${r.special.code}` : `the ${String(r.special.label).toLowerCase()}`} takes $${r.special.amount} off your package.` : '';
     const rushNote = specialNote + mileNote + (isRushRequest(r)
       ? ` Since that's a rush request (under 24 hrs out), a $${RUSH_FEE} expedite fee applies, it'll show as its own line on your invoice.`
       : '');

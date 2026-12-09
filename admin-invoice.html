@@ -294,13 +294,16 @@
     } else if (d) {
       $('mileNote').textContent = `${d.miles} miles from home: ${d.label.toLowerCase()}, no mileage charge.`;
     }
-    PREFILL_PROMO = r.promoCode || '';
+    // The special's own code is handled by the special below, not as a promo to check
+    PREFILL_PROMO = isSpecialCode(r) ? '' : (r.promoCode || '');
     // Sent while a special ran ($10 off any package): fill it in. A promo
     // code below takes its place; discounts never stack.
     if (r.special && r.special.amount > 0) {
       $('discName').value = r.special.label || 'Special';
       $('discValue').value = r.special.amount; $('discType').value = 'usd';
-      $('discNote').textContent = `Booked during the ${r.special.label || 'special'}: $${r.special.amount} off filled in.`;
+      $('discNote').textContent = r.special.code
+        ? `Code ${r.special.code} (${r.special.label}): $${r.special.amount} off filled in.`
+        : `Booked during the ${r.special.label || 'special'}: $${r.special.amount} off filled in.`;
       $('discNote').hidden = false;
       syncDiscRow();
     }
