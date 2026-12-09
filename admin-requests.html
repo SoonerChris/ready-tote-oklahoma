@@ -316,7 +316,7 @@
           <div class="req-name">${esc(r.name || 'Unnamed request')}</div>
           <div class="req-sub">${ageLine(r)}</div>
         </div>
-        <div class="req-tags">${isRush(r) ? '<span class="pill err">Rush</span>' : ''}<span class="pill ${meta.pill}">${meta.label}</span>${r.isMilitary ? '<span class="pill ok">Military</span>' : ''}${r.serviceType === 'self' ? '<span class="pill pending">Self pickup</span>' : ''}</div>
+        <div class="req-tags">${isRush(r) ? '<span class="pill err">Rush</span>' : ''}<span class="pill ${meta.pill}">${meta.label}</span>${r.isMilitary ? '<span class="pill ok">Military</span>' : ''}${r.special ? `<span class="pill ok">${esc(r.special.label)} \u2212$${esc(r.special.amount)}</span>` : ''}${r.serviceType === 'self' ? '<span class="pill pending">Self pickup</span>' : ''}</div>
       </div>
       <div class="req-body">
         <div><span class="lbl">Package</span>${r.package ? `<span class="tag">${esc(r.package)}</span>` : 'Not given'}</div>
@@ -327,7 +327,8 @@
         ${OPEN_STATUSES.includes(r.status) ? `<div class="avail-row"><span class="lbl">Stock</span><span class="avail-list">${requestAvailability(r)}</span></div>` : ''}
         <div><span class="lbl">Phone</span>${r.phone ? `<a href="tel:${escAttr(phoneDigits)}">${esc(fmtPhone(r.phone))}</a>` : 'Not given'}</div>
         <div><span class="lbl">Email</span>${r.email ? `<a href="mailto:${escAttr(r.email)}">${esc(r.email)}</a>` : 'Not given'}</div>
-        ${r.promoCode ? `<div><span class="lbl">Promo</span><b>${esc(r.promoCode)}</b> <span class="muted">check it's valid before invoicing</span></div>` : ''}
+        ${r.special ? `<div><span class="lbl">Special</span><b>\u2212$${esc(r.special.amount)}</b> <span class="muted">${esc(r.special.label)}${r.special.code ? ` (code ${esc(r.special.code)})` : ''}, comes off the invoice</span></div>` : ''}
+        ${r.promoCode && !isSpecialCode(r) ? `<div><span class="lbl">Promo</span><b>${esc(r.promoCode)}</b> <span class="muted">check it's valid before invoicing</span></div>` : ''}
         ${r.howHeard ? `<div><span class="lbl">Heard via</span>${esc(r.howHeard)}</div>` : ''}
         ${r.reviewNotes ? `<div><span class="lbl">Notes</span>${esc(r.reviewNotes)}</div>` : ''}
         ${r.status === 'declined' && r.declineReason ? `<div><span class="lbl">Declined</span>${esc(r.declineReason)}</div>` : ''}
@@ -389,6 +390,7 @@
       ${STEP_BACK[r.status] ? `<button type="button" class="toggle-note" data-move-back>${STEP_BACK[r.status](r)[1]}</button>` : ''}
       <button type="button" class="toggle-note" data-toggle="note">${r.reviewNotes ? 'Edit note' : '+ Add note'}</button>
       <button type="button" class="toggle-note" data-history-btn aria-expanded="false">History</button>
+      ${r.special ? '<button type="button" class="toggle-note" data-toggle-special>Remove special</button>' : SPECIAL && OPEN_STATUSES.includes(r.status) ? `<button type="button" class="toggle-note" data-toggle-special>Add ${esc(SPECIAL.label.toLowerCase())}</button>` : ''}
       <button type="button" class="toggle-note" data-toggle-military>${r.isMilitary ? 'Unmark military' : 'Mark military'}</button>
       ${r.hasMilitaryIdPhoto ? '<button type="button" class="toggle-note" data-view-id>View ID photo</button>' : ''}
       <button type="button" class="toggle-note" data-add-id>${r.hasMilitaryIdPhoto ? 'Replace ID photo' : 'Add ID photo'}</button>
@@ -404,7 +406,8 @@
   // plus whatever the request says now if it's not one of them, so saving
   // without touching it never changes it.
   let PACKAGES = [];
-  fetch('packages.json').then(r => r.json()).then(d => { PACKAGES = (d.packages || []).map(p => p.name); if (ALL.length) render(); }).catch(() => {});
+  let SPECIAL = null;   // running special from packages.json, for the Add button
+  fetch('packages.json').then(r => r.json()).then(d => { PACKAGES = (d.packages || []).map(p => p.name); SPECIAL = activeSpecial(d.special); if (ALL.length) render(); }).catch(() => {});
   function packageOptions(current) {
     const names = [...PACKAGES];
     const cur = String(current || '');
@@ -517,6 +520,10 @@
 
     card.querySelector('[data-toggle-military]')?.addEventListener('click', () => {
       patch(r.key, { isMilitary: !r.isMilitary }, r.isMilitary ? 'Unmarked military.' : 'Marked as military.');
+    });
+    card.querySelector('[data-toggle-special]')?.addEventListener('click', () => {
+      if (r.special) patch(r.key, { special: null }, 'Special removed.');
+      else if (SPECIAL) patch(r.key, { special: { label: SPECIAL.label, amount: SPECIAL.amount, code: SPECIAL.code } }, `${SPECIAL.label} added.`);
     });
     card.querySelector('[data-add-id]')?.addEventListener('click', () => triggerIdCapture(r.militaryIdKey));
     card.querySelector('[data-view-id]')?.addEventListener('click', () => viewIdPhoto(r.militaryIdKey));
@@ -756,7 +763,8 @@
     // Outside the free area: say the charge before they confirm (a quote is texted separately)
     const d = r.serviceType !== 'self' && r.distance;
     const mileNote = d && d.zone === 'outside' && d.fee ? ` Your address is ${d.miles} miles out, past our free 30-mile area, so a $${d.fee} mileage charge applies.` : '';
-    const rushNote = mileNote + (isRushRequest(r)
+    const specialNote = r.special ? ` Good news: ${r.special.code ? `code ${r.special.code}` : `the ${String(r.special.label).toLowerCase()}`} takes $${r.special.amount} off your package.` : '';
+    const rushNote = specialNote + mileNote + (isRushRequest(r)
       ? ` Since that's a rush request (under 24 hrs out), a $${RUSH_FEE} expedite fee applies, it'll show as its own line on your invoice.`
       : '');
     // Dates and times both, so confirming agrees to the time too

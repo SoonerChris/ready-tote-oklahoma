@@ -292,6 +292,20 @@ function markText(iso) {
 // afternoon noon, evening 5 PM), or noon when they had no preference.
 // Send Invoice uses the real drop-off time instead, once it's set.
 const RUSH_FEE = 25;
+
+// Limited-time special ("special" in packages.json): the special if it's
+// running today (Oklahoma time), else null. Same rule as lib-special.mjs.
+// code: what customers type to get it ("" = everyone gets it).
+const normCode = c => String(c || '').trim().toUpperCase();
+// The request's promo code is just the special's code (nothing to check)
+const isSpecialCode = r => !!(r && r.special && r.special.code && normCode(r.promoCode) === r.special.code);
+function activeSpecial(special, at) {
+  const amount = Number(special && special.amount);
+  if (!special || !(amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(special.ends || ''))) return null;
+  const today = (at || new Date()).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  if ((special.starts && today < special.starts) || today > special.ends) return null;
+  return { label: String(special.label || 'Special'), amount, ends: special.ends, code: normCode(special.code) };
+}
 function windowStart(w) {
   const m = String(w || '').toLowerCase().match(/morning|afternoon|evening/);
   return m ? { morning: '08:00', afternoon: '12:00', evening: '17:00' }[m[0]] : '12:00';

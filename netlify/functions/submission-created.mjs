@@ -11,6 +11,7 @@ import { emailLayout, heading, pill, detailsCard, steps, callout, contactLine, h
 import { notify } from "./lib-push.mjs";
 import { checkDistance } from "./lib-distance.mjs";
 import { suspectReasons } from "./lib-booking-check.mjs";
+import { loadSpecial, specialFor } from "./lib-special.mjs";
 
 const FROM_FALLBACK = "Ready Tote Oklahoma <booking@readytoteokc.com>";
 const OWNER_EMAIL = "readytoteok@gmail.com";
@@ -82,6 +83,10 @@ export default async (request) => {
   // Never blocks the request: no answer just means it isn't flagged. Not
   // looked up for requests already flagged as spam.
   const distance = !flagged && !selfPickup && addressLine ? await checkDistance(addressLine) : null;
+  // A running special ("$10 off any package with code HOLIDAY10",
+  // packages.json) is locked in on the request when its code was entered,
+  // so the invoice gets it later too.
+  const special = flagged ? null : specialFor(await loadSpecial(new Date(submittedAt)), promoCode);
 
   // Persist the request itself so it shows up in the Booking Requests admin
   // page, instead of only existing as a Netlify notification email. Never
@@ -111,6 +116,7 @@ export default async (request) => {
       promoCode,
       howHeard,
       ...(distance ? { distance } : {}),
+      ...(special ? { special } : {}),
       status: flagged ? "declined" : "new",
       ...(flagged
         ? { declinedAt: submittedAt, declineReason: "Auto-flagged as likely spam: " + flagReasons.join("; "), autoFlagged: true }
@@ -130,7 +136,8 @@ export default async (request) => {
   await notify("requests", {
     title: "New booking request",
     body: [data.name || "Someone", data.package || "", selfPickup ? "self pickup" : "", data.delivery_date ? "delivery " + (formatDate(data.delivery_date) || data.delivery_date) : "",
-      distance && distance.zone === "outside" ? `${distance.miles} mi, outside the free area` : ""].filter(Boolean).join(" · "),
+      distance && distance.zone === "outside" ? `${distance.miles} mi, outside the free area` : "",
+      special ? `${special.label} −$${special.amount}` : ""].filter(Boolean).join(" · "),
     url: "/admin-requests.html",
     tag: "request-" + Date.now(),
   });
@@ -156,7 +163,8 @@ export default async (request) => {
                 ["Delivery", deliveryDate + (windowOf(data.delivery_window) ? `<br><span style="font-weight:400; color:#6B6259;">${windowOf(data.delivery_window)}</span>` : "")],
                 ["Pickup", pickupDate + (windowOf(data.pickup_window) ? `<br><span style="font-weight:400; color:#6B6259;">${windowOf(data.pickup_window)}</span>` : "")],
                 selfPickup ? ["Service", "You pick up and return the totes"] : addressLine ? ["Address", escapeHtml(addressLine)] : null,
-                promoCode ? ["Promo code", `${escapeHtml(promoCode)} (we'll apply it on your invoice)`] : null],
+                special ? [special.code ? "Promo code" : escapeHtml(special.label), `${special.code ? escapeHtml(special.code) + ": " : ""}$${special.amount} off your package (we'll take it off your invoice)`] : null,
+                promoCode && !(special && special.code) ? ["Promo code", `${escapeHtml(promoCode)} (we'll apply it on your invoice)`] : null],
             })}
             <p style="margin:10px 0 0; font-size:13px; color:#6B6259;">Something look wrong? Just reply and we'll fix it.</p>
 ${militaryBlock}

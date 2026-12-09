@@ -268,6 +268,7 @@
   let PREFILL_MILITARY_ID_KEY = null;
   let PREFILL_SUBMITTED_AT = null;
   let PREFILL_MILES = null;   // the request's distance from home, for the invoice line
+  var SPECIAL_CFG = null;   // "special" in packages.json (for its Stripe links)
   var PREFILL_PROMO = '';   // var: applyPrefill runs before later lets are initialized
   let PENDING_PREFILL = null;
   (function loadPrefill() {
@@ -293,10 +294,23 @@
     } else if (d) {
       $('mileNote').textContent = `${d.miles} miles from home: ${d.label.toLowerCase()}, no mileage charge.`;
     }
-    PREFILL_PROMO = r.promoCode || '';
+    // The special's own code is handled by the special below, not as a promo to check
+    PREFILL_PROMO = isSpecialCode(r) ? '' : (r.promoCode || '');
+    // Sent while a special ran ($10 off any package): fill it in. A promo
+    // code below takes its place; discounts never stack.
+    if (r.special && r.special.amount > 0) {
+      $('discName').value = r.special.label || 'Special';
+      $('discValue').value = r.special.amount; $('discType').value = 'usd';
+      $('discNote').textContent = r.special.code
+        ? `Code ${r.special.code} (${r.special.label}): $${r.special.amount} off filled in.`
+        : `Booked during the ${r.special.label || 'special'}: $${r.special.amount} off filled in.`;
+      $('discNote').hidden = false;
+      syncDiscRow();
+    }
     if (PREFILL_PROMO) {
       $('discName').value = 'Promo code ' + PREFILL_PROMO;
-      $('discNote').textContent = `The customer entered promo code ${PREFILL_PROMO}. If it's valid, set the amount.`;
+      $('discNote').textContent = `The customer entered promo code ${PREFILL_PROMO}. If it's valid, set the amount.`
+        + (r.special ? ` They also booked during the ${r.special.label} ($${r.special.amount} off). Discounts don't stack: use whichever is bigger.` : '');
       $('discNote').hidden = false;
       matchPartnerCode(PREFILL_PROMO);
       syncDiscRow();
@@ -488,10 +502,19 @@
   // Each package's payment link has a fixed amount. A discount or rush fee
   // changes the price on the invoice but not what Stripe charges.
   const money = v => { const n = parseFloat(String(v || '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) ? n : null; };
+  // A package's specialStripeUrl charges its price minus the special
+  // ("special" in packages.json), e.g. $99 - $10 = $89.
+  function specialPrice(p) {
+    const off = money(SPECIAL_CFG && SPECIAL_CFG.amount), base = money(p.price);
+    return off && base !== null ? Math.round((base - off) * 100) / 100 : null;
+  }
   function linkPrice() {
     const url = $('stripeUrl').value.trim();
-    const pkg = url && PACKAGES.find(p => p.stripeUrl && p.stripeUrl === url);
-    return pkg ? money(pkg.price) : null;
+    if (!url) return null;
+    const pkg = PACKAGES.find(p => p.stripeUrl && p.stripeUrl === url);
+    if (pkg) return money(pkg.price);
+    const sp = PACKAGES.find(p => p.specialStripeUrl && p.specialStripeUrl === url);
+    return sp ? specialPrice(sp) : null;
   }
   function stripeMismatch() {
     const lp = linkPrice(), ip = money($('price').value);
@@ -505,10 +528,12 @@
     const before = stripeMismatch();
     if (before) { $('stripeUrl').value = ''; LINK_CLEARED = before.link; }
     else if ($('stripeUrl').value.trim()) LINK_CLEARED = null;
-    else {
-      // Empty field at the package's own price (say, military unticked): use its link
-      const pkg = PACKAGES[Number($('package').value)];
-      if (pkg && pkg.stripeUrl && money(pkg.price) === money($('price').value)) { $('stripeUrl').value = pkg.stripeUrl; LINK_CLEARED = null; }
+    if (!$('stripeUrl').value.trim()) {
+      // Empty field at the package's own price (say, military unticked), or
+      // its price minus the special: use that link
+      const pkg = PACKAGES[Number($('package').value)], ip = money($('price').value);
+      if (pkg && pkg.stripeUrl && money(pkg.price) === ip) { $('stripeUrl').value = pkg.stripeUrl; LINK_CLEARED = null; }
+      else if (pkg && pkg.specialStripeUrl && ip !== null && specialPrice(pkg) === ip) { $('stripeUrl').value = pkg.specialStripeUrl; LINK_CLEARED = null; }
     }
     const note = $('stripeNote'), url = $('stripeUrl').value.trim(), mm = stripeMismatch(), lp = linkPrice();
     const price = $('price').value.trim();
@@ -559,6 +584,7 @@
     .then(r => r.json())
     .then(data => {
       PACKAGES = data.packages || [];
+      SPECIAL_CFG = data.special || null;
       const sel = $('package');
       sel.innerHTML = '<option value="">Choose a package…</option>';
       PACKAGES.forEach((p, i) => {

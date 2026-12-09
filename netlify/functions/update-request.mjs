@@ -71,6 +71,14 @@ export default async (request) => {
     for (const f of EDITABLE_FIELDS) {
       if (body[f] !== undefined) updated[f] = body[f];
     }
+    // Holiday special on or off (Requests page button): null removes it
+    if (body.special === null) delete updated.special;
+    else if (body.special && typeof body.special === "object") {
+      const amount = Number(body.special.amount);
+      if (!(amount > 0 && amount <= 500)) return new Response("Invalid special amount", { status: 400 });
+      const code = String(body.special.code || "").trim().toUpperCase().slice(0, 40);
+      updated.special = { label: String(body.special.label || "Special").slice(0, 60), amount, ...(code ? { code } : {}) };
+    }
 
     switch (body.action) {
       case "review":
